@@ -21,6 +21,8 @@ class CatalogRepository:
         *,
         category: CatalogCategory | None = None,
         active_only: bool = False,
+        limit: int | None = None,
+        cursor: UUID | None = None,
     ) -> Sequence[CatalogItem]:
         """List catalog items scoped strictly to the given organization_id."""
         stmt = select(CatalogItem).where(CatalogItem.organization_id == organization_id)
@@ -28,7 +30,11 @@ class CatalogRepository:
             stmt = stmt.where(CatalogItem.category == category)
         if active_only:
             stmt = stmt.where(CatalogItem.is_active.is_(True))
-        stmt = stmt.order_by(CatalogItem.category.asc(), CatalogItem.sku.asc())
+        if cursor is not None:
+            stmt = stmt.where(CatalogItem.id > cursor)
+        stmt = stmt.order_by(CatalogItem.id.asc())
+        if limit is not None:
+            stmt = stmt.limit(limit + 1)
         result = await self._session.scalars(stmt)
         return result.all()
 

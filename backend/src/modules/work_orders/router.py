@@ -4,7 +4,7 @@ import base64
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Query, Request, status
+from fastapi import APIRouter, Body, Depends, Query, Request, Response, status
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
@@ -12,6 +12,7 @@ from starlette.datastructures import UploadFile
 from src.core.database import get_db_session
 from src.core.dependencies import CurrentTenantContext, require_role
 from src.core.exceptions import DomainValidationError
+from src.core.pagination import apply_cursor_headers
 from src.core.security import UserRole
 from src.core.storage import StorageClient, get_storage_client
 from src.modules.work_orders.models import WorkOrderStatus
@@ -140,15 +141,20 @@ async def _parse_photo_upload(
     response_model=list[WorkOrderResponse],
 )
 async def list_work_orders(
+    response: Response,
     ctx: Annotated[
         CurrentTenantContext,
         Depends(require_role(UserRole.OWNER, UserRole.TECHNICIAN)),
     ],
     service: Annotated[WorkOrderService, Depends(get_work_order_service)],
     wo_status: Annotated[WorkOrderStatus | None, Query(alias="status")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    cursor: Annotated[UUID | None, Query()] = None,
 ) -> list[WorkOrderResponse]:
     """List field work orders for the current tenant organization."""
-    return await service.list_work_orders(ctx, status=wo_status)
+    page = await service.list_work_orders(ctx, status=wo_status, limit=limit, cursor=cursor)
+    apply_cursor_headers(response, next_cursor=page.next_cursor, has_more=page.has_more)
+    return page.items
 
 
 @router.get(

@@ -5,10 +5,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.broker import broker
+from src.core.config import get_settings
 from src.core.database import async_session_factory
 from src.core.exceptions import DomainError
 from src.core.storage import StorageClient
@@ -85,13 +86,13 @@ async def process_pending_outbox_events(
     """Poll PENDING outbox_events with SELECT ... FOR UPDATE SKIP LOCKED and process them."""
     effective_now = now or datetime.now(UTC)
 
-    # 1. Recover stale PROCESSING events older than 5 minutes (e.g. abrupt worker crash/restart)
+    # 1. Recover stale PROCESSING events whose claim lock is older than 5 minutes
     stale_threshold = effective_now - timedelta(minutes=5)
     stale_stmt = (
         select(OutboxEvent)
         .where(
             OutboxEvent.status == OutboxStatus.PROCESSING,
-            OutboxEvent.created_at <= stale_threshold,
+            func.coalesce(OutboxEvent.locked_at, OutboxEvent.created_at) <= stale_threshold,
         )
         .with_for_update(skip_locked=True)
         .execution_options(populate_existing=True)
@@ -99,6 +100,7 @@ async def process_pending_outbox_events(
     stale_events = (await session.scalars(stale_stmt)).all()
     for stale in stale_events:
         stale.status = OutboxStatus.PENDING
+        stale.locked_at = None
         stale.next_retry_at = effective_now
         logger.warning(
             "recovered_stale_outbox_event",
@@ -106,9 +108,9 @@ async def process_pending_outbox_events(
             event_type=stale.event_type,
         )
     if stale_events:
-        await session.flush()
+        await session.commit()
 
-    # 2. Poll PENDING events ready for dispatch
+    # 2. Atomically claim PENDING events and release row locks before CPU/S3 work
     stmt = (
         select(OutboxEvent)
         .where(
@@ -121,27 +123,39 @@ async def process_pending_outbox_events(
         .execution_options(populate_existing=True)
     )
     events = (await session.scalars(stmt)).all()
+    claimed_ids: list[UUID] = []
+    for claimed in events:
+        claimed.status = OutboxStatus.PROCESSING
+        claimed.locked_at = effective_now
+        claimed_ids.append(claimed.id)
+
+    if claimed_ids:
+        await session.commit()
 
     processed_ids: list[UUID] = []
     failed_count = 0
 
-    for event in events:
+    # 3. Process and commit each claimed event in its own isolated transaction
+    for event_id in claimed_ids:
+        event = await session.get(OutboxEvent, event_id)
+        if event is None:  # pragma: no cover
+            continue
+
         corr_id = event.payload.get("correlation_id")
         if isinstance(corr_id, str) and corr_id:
             structlog.contextvars.bind_contextvars(correlation_id=corr_id)
 
-        event.status = OutboxStatus.PROCESSING
-        await session.flush()
-
         try:
-            async with session.begin_nested():
-                await _dispatch_outbox_event(
-                    session,
-                    event,
-                    storage_client=storage_client,
-                )
+            await _dispatch_outbox_event(
+                session,
+                event,
+                storage_client=storage_client,
+            )
             event.status = OutboxStatus.PROCESSED
-            processed_ids.append(event.id)
+            event.processed_at = datetime.now(UTC)
+            event.locked_at = None
+            await session.commit()
+            processed_ids.append(event_id)
             logger.info(
                 "outbox_event_processed",
                 outbox_event_id=str(event.id),
@@ -149,30 +163,66 @@ async def process_pending_outbox_events(
                 organization_id=str(event.organization_id),
             )
         except Exception as exc:
-            failed_count += 1
-            event.retry_count += 1
-            if event.retry_count >= MAX_OUTBOX_RETRIES:
-                event.status = OutboxStatus.FAILED
-            else:
-                event.status = OutboxStatus.PENDING
-                backoff_seconds = 2**event.retry_count
-                event.next_retry_at = effective_now + timedelta(seconds=backoff_seconds)
-            logger.error(
-                "outbox_event_processing_failed",
-                outbox_event_id=str(event.id),
-                event_type=event.event_type,
-                retry_count=event.retry_count,
-                new_status=event.status.value,
-                error=str(exc),
-            )
+            await session.rollback()
+            failed_event = await session.get(OutboxEvent, event_id)
+            if failed_event is not None:
+                failed_count += 1
+                failed_event.retry_count += 1
+                failed_event.locked_at = None
+                if failed_event.retry_count >= MAX_OUTBOX_RETRIES:
+                    failed_event.status = OutboxStatus.FAILED
+                else:
+                    failed_event.status = OutboxStatus.PENDING
+                    backoff_seconds = 2**failed_event.retry_count
+                    failed_event.next_retry_at = effective_now + timedelta(seconds=backoff_seconds)
+                await session.commit()
+                logger.error(
+                    "outbox_event_processing_failed",
+                    outbox_event_id=str(failed_event.id),
+                    event_type=failed_event.event_type,
+                    retry_count=failed_event.retry_count,
+                    new_status=failed_event.status.value,
+                    error=str(exc),
+                )
+        finally:
+            structlog.contextvars.unbind_contextvars("correlation_id")
 
-    await session.commit()
     return OutboxRelaySummary(
-        polled_count=len(events),
+        polled_count=len(claimed_ids),
         processed_count=len(processed_ids),
         failed_count=failed_count,
         processed_event_ids=tuple(processed_ids),
     )
+
+
+async def purge_processed_outbox_events(
+    session: AsyncSession,
+    *,
+    retention_days: int | None = None,
+    now: datetime | None = None,
+) -> int:
+    """Delete PROCESSED outbox_events older than the configured retention period."""
+    effective_now = now or datetime.now(UTC)
+    effective_days = (
+        retention_days
+        if retention_days is not None
+        else get_settings().outbox_processed_retention_days
+    )
+    cutoff = effective_now - timedelta(days=effective_days)
+    stmt = delete(OutboxEvent).where(
+        OutboxEvent.status == OutboxStatus.PROCESSED,
+        func.coalesce(OutboxEvent.processed_at, OutboxEvent.created_at) <= cutoff,
+    )
+    result = await session.execute(stmt)
+    await session.commit()
+    deleted_count = int(result.rowcount or 0) if isinstance(result, CursorResult) else 0
+    if deleted_count > 0:
+        logger.info(
+            "outbox_processed_events_purged",
+            deleted_count=deleted_count,
+            retention_days=effective_days,
+        )
+    return deleted_count
 
 
 @broker.task(
@@ -188,3 +238,14 @@ async def poll_outbox_events_task() -> dict[str, int]:
             "processed_count": summary.processed_count,
             "failed_count": summary.failed_count,
         }
+
+
+@broker.task(
+    task_name="tasks.purge_processed_outbox_events",
+    schedule=[{"cron": "0 3 * * *"}],
+)
+async def purge_processed_outbox_events_task() -> dict[str, int]:
+    """Daily Taskiq cron job that prunes old PROCESSED outbox_events rows."""
+    async with async_session_factory() as session:
+        deleted_count = await purge_processed_outbox_events(session)
+        return {"deleted_count": deleted_count}

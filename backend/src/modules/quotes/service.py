@@ -19,6 +19,7 @@ from src.core.exceptions import (
     ResourceNotFoundError,
 )
 from src.core.logging import get_correlation_id
+from src.core.pagination import CursorPage, slice_cursor_page
 from src.core.security import UserRole
 from src.core.storage import StorageClient
 from src.modules.catalog.models import CatalogCategory
@@ -267,10 +268,29 @@ class QuoteService:
             return None
         return await self._storage.generate_presigned_download_url(object_key=quote.pdf_storage_key)
 
-    async def list_customers(self, ctx: CurrentTenantContext) -> list[CustomerResponse]:
-        """List all customers in the current tenant organization."""
-        customers = await self._repo.list_customers(ctx.organization_id)
-        return [CustomerResponse.model_validate(c) for c in customers]
+    async def list_customers(
+        self,
+        ctx: CurrentTenantContext,
+        *,
+        limit: int = 100,
+        cursor: UUID | None = None,
+    ) -> CursorPage[CustomerResponse]:
+        """List customers in the current tenant organization."""
+        rows = await self._repo.list_customers(
+            ctx.organization_id,
+            limit=limit,
+            cursor=cursor,
+        )
+        sliced, next_cursor, has_more = slice_cursor_page(
+            rows,
+            limit=limit,
+            id_getter=lambda c: c.id,
+        )
+        return CursorPage(
+            items=[CustomerResponse.model_validate(c) for c in sliced],
+            next_cursor=next_cursor,
+            has_more=has_more,
+        )
 
     async def create_customer(
         self,
@@ -301,11 +321,23 @@ class QuoteService:
         ctx: CurrentTenantContext,
         *,
         status: QuoteStatus | None = None,
-    ) -> list[QuoteRoleResponse]:
-        """List all quotes for the current tenant, serialized according to the actor's role."""
-        quotes = await self._repo.list_quotes(ctx.organization_id, status=status)
+        limit: int = 100,
+        cursor: UUID | None = None,
+    ) -> CursorPage[QuoteRoleResponse]:
+        """List quotes for the current tenant, serialized according to the actor's role."""
+        rows = await self._repo.list_quotes(
+            ctx.organization_id,
+            status=status,
+            limit=limit,
+            cursor=cursor,
+        )
+        sliced, next_cursor, has_more = slice_cursor_page(
+            rows,
+            limit=limit,
+            id_getter=lambda q: q.id,
+        )
         responses: list[QuoteRoleResponse] = []
-        for quote in quotes:
+        for quote in sliced:
             pdf_url = await self._resolve_pdf_url(quote)
             wo_id = quote.work_order.id if quote.work_order is not None else None
             responses.append(
@@ -316,7 +348,7 @@ class QuoteService:
                     work_order_id=wo_id,
                 )
             )
-        return responses
+        return CursorPage(items=responses, next_cursor=next_cursor, has_more=has_more)
 
     async def get_quote(
         self,

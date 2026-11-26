@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db_session
 from src.core.dependencies import CurrentTenantContext, require_role
+from src.core.pagination import apply_cursor_headers
 from src.core.security import UserRole
 from src.modules.catalog.models import CatalogCategory
 from src.modules.catalog.schemas import (
@@ -33,6 +34,7 @@ def get_catalog_service(
     response_model=list[CatalogItemOwnerResponse | CatalogItemTechnicianResponse],
 )
 async def list_catalog(
+    response: Response,
     ctx: Annotated[
         CurrentTenantContext,
         Depends(require_role(UserRole.OWNER, UserRole.TECHNICIAN)),
@@ -40,9 +42,19 @@ async def list_catalog(
     service: Annotated[CatalogService, Depends(get_catalog_service)],
     category: Annotated[CatalogCategory | None, Query()] = None,
     active_only: Annotated[bool, Query()] = False,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    cursor: Annotated[UUID | None, Query()] = None,
 ) -> list[CatalogItemRoleResponse]:
     """List tenant catalog items (cost_price_cents redacted for TECHNICIAN)."""
-    return await service.list_catalog_items(ctx, category=category, active_only=active_only)
+    page = await service.list_catalog_items(
+        ctx,
+        category=category,
+        active_only=active_only,
+        limit=limit,
+        cursor=cursor,
+    )
+    apply_cursor_headers(response, next_cursor=page.next_cursor, has_more=page.has_more)
+    return page.items
 
 
 @router.get(

@@ -154,3 +154,22 @@
     - **Explicit Naming Convention:** Suffixing every monetary field with `_cents` eliminates unit ambiguity for both human engineers and AI agents.
   - **Cons:**
     - Frontend UI components and Jinja2 PDF templates must format integer cents to `pt-BR` currency strings (`Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100)`), which is centralized in a single shared currency formatter helper.
+
+---
+
+## ADR-008: Non-Blocking PDF Offload, Two-Phase Outbox Relay, Connection Pooling & Cursor Pagination
+
+- **Status:** Accepted (2026-11-26)
+- **Context:**
+  Following Phase 6 hardening, an architectural scalability audit identified concurrency and resource-exhaustion bottlenecks under load:
+  1. `generate_and_store_quote_pdf` held a `SELECT ... FOR UPDATE` row lock on `quotes` while running synchronous CPU-bound WeasyPrint rendering on the `asyncio` event loop and performing S3 network I/O.
+  2. `process_pending_outbox_events` committed all events in a batch together at the end of the loop (risking DB rollback after S3 side effects), recovered stale `PROCESSING` events using `created_at` instead of an explicit claim timestamp (`locked_at`), lacked a retention purge for `PROCESSED` rows, and hardcoded `https://bravo-erp.dev` in the verification QR Code URL.
+  3. `AsyncEngine` used default pool limits without `statement_timeout`, `StorageClient` created a new `aioboto3.Session()` per request, and list endpoints (`/customers`, `/quotes`, `/catalog`, `/work-orders`) returned unbounded result sets.
+- **Decision:**
+  1. **Non-Blocking PDF Generation:** Read `Quote` data without `FOR UPDATE`, offload `render_pdf_bytes_and_sha256` to a worker thread via `asyncio.to_thread`, upload to S3 outside any row lock, and persist `pdf_storage_key`/`pdf_sha256_hash` in a short update. Build the QR Code verification URL from `Settings.public_app_url`.
+  2. **Two-Phase Outbox Relay & Retention:** Add `locked_at` and `processed_at` columns to `outbox_events`. Claim `PENDING` rows with `SELECT ... FOR UPDATE SKIP LOCKED`, set `PROCESSING` + `locked_at`, and commit the claim immediately. Process each claimed event in its own isolated transaction/commit so prior successes persist if a later event fails. Recover stale `PROCESSING` rows via `COALESCE(locked_at, created_at)` and run a daily Taskiq cron (`tasks.purge_processed_outbox_events`) to prune `PROCESSED` rows older than `outbox_processed_retention_days`.
+  3. **Pooling & Client Reuse:** Configure `AsyncEngine` pool parameters (`db_pool_size`, `db_max_overflow`, `db_pool_recycle_seconds`, `db_pool_timeout_seconds`, `db_statement_timeout_ms`) in `core/database.py` and manage a reusable `StorageClient` singleton via FastAPI `lifespan` (`startup()`/`shutdown()`).
+  4. **Backward-Compatible Cursor Pagination:** Add optional `limit` (default `100`, max `200`) and `cursor` (UUIDv7) query parameters on `/customers`, `/quotes`, `/catalog`, and `/work-orders`, returning `X-Has-More` and `X-Next-Cursor` response headers without breaking existing array response contracts.
+- **Consequences & Trade-offs:**
+  - **Pros:** Eliminates event-loop stalls, eliminates long-held DB locks during S3/PDF I/O, prevents batch-wide rollbacks in the outbox relay, bounds list query memory, and reuses DB/S3 connection pools.
+  - **Cons:** Adds two nullable timestamp columns to `outbox_events` (requires an Alembic migration) and changes default list ordering on `/catalog` and `/customers` to UUIDv7 `id` order for deterministic cursor pagination.

@@ -17,6 +17,7 @@ from src.core.exceptions import (
     ResourceNotFoundError,
 )
 from src.core.logging import get_correlation_id
+from src.core.pagination import CursorPage, slice_cursor_page
 from src.core.storage import StorageClient
 from src.modules.catalog.models import CatalogCategory
 from src.modules.quotes.models import (
@@ -235,10 +236,23 @@ class WorkOrderService:
         ctx: CurrentTenantContext,
         *,
         status: WorkOrderStatus | None = None,
-    ) -> list[WorkOrderResponse]:
-        """List all field WorkOrders in the current tenant organization."""
-        work_orders = await self._repo.list_work_orders(ctx.organization_id, status=status)
-        return [await self._serialize_work_order(wo) for wo in work_orders]
+        limit: int = 100,
+        cursor: UUID | None = None,
+    ) -> CursorPage[WorkOrderResponse]:
+        """List field WorkOrders in the current tenant organization."""
+        rows = await self._repo.list_work_orders(
+            ctx.organization_id,
+            status=status,
+            limit=limit,
+            cursor=cursor,
+        )
+        sliced, next_cursor, has_more = slice_cursor_page(
+            rows,
+            limit=limit,
+            id_getter=lambda wo: wo.id,
+        )
+        items = [await self._serialize_work_order(wo) for wo in sliced]
+        return CursorPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
     async def get_work_order(
         self,

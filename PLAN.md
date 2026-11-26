@@ -1,9 +1,9 @@
 # `PLAN.md` — Living Execution Roadmap & Task Tracker
 
 > **Current Session Handoff Notes:**
-> - **Active Phase:** Phase 6: Post-Audit Hardening, Security & Production Readiness (COMPLETE)
-> - **Completed in Current Turn:** Milestones 6.1 through 6.5 completed and verified across all Quality Gates (ruff check/format, mypy --strict, 27/27 pytest Testcontainers tests, tsc, eslint, next build, docker-compose config, GitHub Actions CI workflow).
-> - **Next Immediate Action:** Repository is 100% complete, hardened, and verified for production deployment and senior/staff engineering showcase.
+> - **Active Phase:** Phase 7: Concurrency, Worker Resilience & Performance Hardening (COMPLETE)
+> - **Completed in Current Turn:** Phase 7 (Tasks 7.1–7.4) completed and verified across all Quality Gates (ruff check/format, mypy --strict, 31/31 pytest Testcontainers tests, tsc, eslint, docker-compose config & runtime).
+> - **Next Immediate Action:** Ready for Phase B (Security & Production Readiness) or Phase C (SaaS Multi-Tenant Evolution).
 
 ---
 
@@ -271,3 +271,23 @@ pnpm --dir frontend tsc --noEmit
 pnpm --dir frontend lint
 docker compose -f docker-compose.dev.yml config
 ```
+
+---
+
+## Phase 7: Concurrency, Worker Resilience & Performance Hardening
+
+### Tasks
+- [x] **7.1: Fix Taskiq Dev Worker & Scheduler Runtime**
+  - Add `taskiq[reload]` via `uv add` so `worker --reload` starts cleanly.
+  - Remove unsupported `--reload` / `--reload-dir` / `--fs-discover` flags from `scheduler` in `docker-compose.dev.yml` and set `--send-timeout 30`.
+- [x] **7.2: Connection Pooling, Reusable `StorageClient` & Configurable `public_app_url`**
+  - Add pool tuning, `db_statement_timeout_ms`, `public_app_url`, and `outbox_processed_retention_days` to `core/config.py`.
+  - Configure `AsyncEngine` pool and PostgreSQL `statement_timeout` in `core/database.py`.
+  - Add `startup()`/`shutdown()` lifecycle and `@lru_cache` singleton to `StorageClient` in `core/storage.py` and wire into `main.py` lifespan.
+- [x] **7.3: Outbox `locked_at` / `processed_at` Migration & Two-Phase Per-Event Relay**
+  - Add `locked_at` and `processed_at` to `OutboxEvent` and generate/apply Alembic migration.
+  - Offload WeasyPrint via `asyncio.to_thread` without holding `FOR UPDATE` in `pdf_generator.py`, using `Settings.public_app_url`.
+  - Refactor `outbox_relay.py` to claim-then-commit per event, recover stale `PROCESSING` rows by `locked_at`, and schedule `purge_processed_outbox_events`.
+- [x] **7.4: Backward-Compatible Cursor Pagination & Integration Tests**
+  - Add `limit`, `cursor`, `X-Has-More`, and `X-Next-Cursor` to `/customers`, `/quotes`, `/catalog`, and `/work-orders` (keeping internal `sizing` catalog lookup unbounded).
+  - Add `tests/integration/test_phase_a_resilience.py` and pass full Quality Gate + Docker Compose health verification.

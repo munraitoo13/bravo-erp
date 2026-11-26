@@ -1,5 +1,6 @@
 """WeasyPrint PT-BR PDF proposal & warranty certificate generator with QR Code and SHA-256."""
 
+import asyncio
 import base64
 import hashlib
 import io
@@ -17,9 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.core.broker import broker
+from src.core.config import get_settings
 from src.core.database import async_session_factory
 from src.core.exceptions import ResourceNotFoundError
-from src.core.storage import StorageClient
+from src.core.storage import StorageClient, get_storage_client
 from src.modules.quotes.models import Quote, QuoteItem, QuoteStatus
 from src.modules.tenants.models import Organization
 from src.modules.work_orders.models import InstalledSerial, WorkOrder, WorkOrderStatus
@@ -192,7 +194,8 @@ def render_proposal_html(
                 }
             )
 
-    verification_url = f"https://bravo-erp.dev/public/quotes/{quote.public_token}"
+    public_base_url = get_settings().public_app_url.rstrip("/")
+    verification_url = f"{public_base_url}/public/quotes/{quote.public_token}"
     qr_payload = (
         f"{verification_url}|quote={quote.id}|status={quote.status.value}|v={quote.version}"
     )
@@ -249,7 +252,6 @@ async def generate_and_store_quote_pdf(
             .selectinload(InstalledSerial.catalog_item),
         )
         .where(Quote.id == quote_id)
-        .with_for_update()
         .execution_options(populate_existing=True)
     )
     quote = await session.scalar(stmt)
@@ -270,9 +272,12 @@ async def generate_and_store_quote_pdf(
         organization=organization,
         generated_at=generated_at,
     )
-    pdf_bytes, pdf_sha256_hash = render_pdf_bytes_and_sha256(html_content)
+    pdf_bytes, pdf_sha256_hash = await asyncio.to_thread(
+        render_pdf_bytes_and_sha256,
+        html_content,
+    )
 
-    storage = storage_client or StorageClient()
+    storage = storage_client or get_storage_client()
     object_key = f"proposals/{quote.organization_id}/{quote.id}.pdf"
     await storage.upload_bytes(
         object_key=object_key,

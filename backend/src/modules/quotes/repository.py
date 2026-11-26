@@ -25,13 +25,20 @@ class QuoteRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def list_customers(self, organization_id: UUID) -> Sequence[Customer]:
-        """List all customers belonging to the given organization_id."""
-        stmt = (
-            select(Customer)
-            .where(Customer.organization_id == organization_id)
-            .order_by(Customer.name.asc())
-        )
+    async def list_customers(
+        self,
+        organization_id: UUID,
+        *,
+        limit: int | None = None,
+        cursor: UUID | None = None,
+    ) -> Sequence[Customer]:
+        """List customers belonging to the given organization_id."""
+        stmt = select(Customer).where(Customer.organization_id == organization_id)
+        if cursor is not None:
+            stmt = stmt.where(Customer.id > cursor)
+        stmt = stmt.order_by(Customer.id.asc())
+        if limit is not None:
+            stmt = stmt.limit(limit + 1)
         result = await self._session.scalars(stmt)
         return result.all()
 
@@ -58,6 +65,8 @@ class QuoteRepository:
         organization_id: UUID,
         *,
         status: QuoteStatus | None = None,
+        limit: int | None = None,
+        cursor: UUID | None = None,
     ) -> Sequence[Quote]:
         """List quotes scoped to the organization_id with eager relationship loading."""
         stmt = (
@@ -71,7 +80,11 @@ class QuoteRepository:
         )
         if status is not None:
             stmt = stmt.where(Quote.status == status)
-        stmt = stmt.order_by(Quote.created_at.desc())
+        if cursor is not None:
+            stmt = stmt.where(Quote.id < cursor)
+        stmt = stmt.order_by(Quote.id.desc())
+        if limit is not None:
+            stmt = stmt.limit(limit + 1)
         result = await self._session.scalars(stmt)
         return result.all()
 

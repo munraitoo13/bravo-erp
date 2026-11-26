@@ -13,6 +13,7 @@ from src.core.broker import broker
 from src.core.config import get_settings
 from src.core.exceptions import ResourceNotFoundError, register_exception_handlers
 from src.core.logging import CorrelationIdMiddleware, configure_logging, get_correlation_id
+from src.core.storage import get_storage_client
 from src.modules.catalog.router import router as catalog_router
 from src.modules.quotes.router import router as quotes_router
 from src.modules.sizing.router import router as sizing_router
@@ -36,15 +37,20 @@ class HealthCheckResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
-    """Manage FastAPI startup and shutdown lifecycle (Taskiq broker & structured logging)."""
+    """Manage FastAPI startup and shutdown lifecycle (Taskiq broker, S3 client & logging)."""
     settings = get_settings()
     configure_logging(json_logs=settings.environment != "development")
+    storage_client = get_storage_client()
+    if settings.environment != "test":
+        await storage_client.startup()
     if not broker.is_worker_process and settings.environment != "test":
         await broker.startup()
     logger.info("application_started", app_name=settings.app_name, env=settings.environment)
     yield
     if not broker.is_worker_process and settings.environment != "test":
         await broker.shutdown()
+    if settings.environment != "test":
+        await storage_client.shutdown()
     logger.info("application_stopped", app_name=settings.app_name)
 
 
@@ -66,7 +72,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["X-Correlation-ID"],
+        expose_headers=["X-Correlation-ID", "X-Next-Cursor", "X-Has-More"],
     )
 
     register_exception_handlers(app)

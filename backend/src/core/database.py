@@ -42,10 +42,21 @@ class Base(DeclarativeBase):
 
 _settings = get_settings()
 
+_connect_args: dict[str, object] = (
+    {"server_settings": {"statement_timeout": str(_settings.db_statement_timeout_ms)}}
+    if _settings.database_url.startswith("postgresql+asyncpg://")
+    else {}
+)
+
 engine: AsyncEngine = create_async_engine(
     _settings.database_url,
     echo=False,
     pool_pre_ping=True,
+    pool_size=_settings.db_pool_size,
+    max_overflow=_settings.db_max_overflow,
+    pool_recycle=_settings.db_pool_recycle_seconds,
+    pool_timeout=_settings.db_pool_timeout_seconds,
+    connect_args=_connect_args,
     future=True,
 )
 

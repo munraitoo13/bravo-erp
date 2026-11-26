@@ -11,6 +11,7 @@ from src.core.exceptions import (
     DomainValidationError,
     ResourceNotFoundError,
 )
+from src.core.pagination import CursorPage, slice_cursor_page
 from src.core.security import UserRole
 from src.modules.catalog.models import CatalogCategory, CatalogItem
 from src.modules.catalog.repository import CatalogRepository
@@ -50,14 +51,27 @@ class CatalogService:
         *,
         category: CatalogCategory | None = None,
         active_only: bool = False,
-    ) -> list[CatalogItemRoleResponse]:
+        limit: int = 100,
+        cursor: UUID | None = None,
+    ) -> CursorPage[CatalogItemRoleResponse]:
         """List catalog items for the current tenant, stripping cost fields for TECHNICIAN."""
-        items = await self._repo.list_items(
+        rows = await self._repo.list_items(
             ctx.organization_id,
             category=category,
             active_only=active_only,
+            limit=limit,
+            cursor=cursor,
         )
-        return [serialize_catalog_item_for_role(item, ctx.role) for item in items]
+        sliced, next_cursor, has_more = slice_cursor_page(
+            rows,
+            limit=limit,
+            id_getter=lambda item: item.id,
+        )
+        return CursorPage(
+            items=[serialize_catalog_item_for_role(item, ctx.role) for item in sliced],
+            next_cursor=next_cursor,
+            has_more=has_more,
+        )
 
     async def get_catalog_item(
         self,

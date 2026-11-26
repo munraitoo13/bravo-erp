@@ -24,20 +24,27 @@ class Settings(BaseSettings):
     app_name: str = "bravo-erp"
     app_version: str = "0.1.0"
     api_v1_prefix: str = "/api/v1"
+    public_app_url: str = "http://localhost:3000"
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
 
-    # PostgreSQL 17 Async Database
+    # PostgreSQL 17 Async Database & Connection Pool
     postgres_user: str = "bravo"
     postgres_password: str = "bravo_dev_secret"
     postgres_db: str = "bravo_erp"
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     database_url: str = "postgresql+asyncpg://bravo:bravo_dev_secret@localhost:5432/bravo_erp"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_recycle_seconds: int = 1800
+    db_pool_timeout_seconds: int = 30
+    db_statement_timeout_ms: int = 15000
 
-    # Redis 7 (Taskiq Broker & Result Backend)
+    # Redis 7 & Transactional Outbox
     redis_url: str = "redis://localhost:6379/0"
+    outbox_processed_retention_days: int = 14
 
     # MinIO / S3 Object Storage
     minio_root_user: str = "minioadmin"

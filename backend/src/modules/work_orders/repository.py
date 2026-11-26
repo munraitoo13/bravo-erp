@@ -25,6 +25,8 @@ class WorkOrderRepository:
         organization_id: UUID,
         *,
         status: WorkOrderStatus | None = None,
+        limit: int | None = None,
+        cursor: UUID | None = None,
     ) -> Sequence[WorkOrder]:
         """List tenant WorkOrders with eager loading of Quote, Customer, and InstalledSerials."""
         stmt = (
@@ -43,7 +45,11 @@ class WorkOrderRepository:
         )
         if status is not None:
             stmt = stmt.where(WorkOrder.status == status)
-        stmt = stmt.order_by(WorkOrder.created_at.desc())
+        if cursor is not None:
+            stmt = stmt.where(WorkOrder.id < cursor)
+        stmt = stmt.order_by(WorkOrder.id.desc())
+        if limit is not None:
+            stmt = stmt.limit(limit + 1)
         result = await self._session.scalars(stmt)
         return result.all()
 

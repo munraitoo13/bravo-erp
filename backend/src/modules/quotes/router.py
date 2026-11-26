@@ -3,11 +3,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Query, Request, status
+from fastapi import APIRouter, Body, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db_session
 from src.core.dependencies import CurrentTenantContext, require_role
+from src.core.pagination import apply_cursor_headers
 from src.core.security import UserRole
 from src.core.storage import StorageClient, get_storage_client
 from src.modules.quotes.models import QuoteStatus
@@ -48,14 +49,19 @@ def _extract_client_ip(request: Request) -> str | None:
     response_model=list[CustomerResponse],
 )
 async def list_customers(
+    response: Response,
     ctx: Annotated[
         CurrentTenantContext,
         Depends(require_role(UserRole.OWNER, UserRole.TECHNICIAN)),
     ],
     service: Annotated[QuoteService, Depends(get_quote_service)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    cursor: Annotated[UUID | None, Query()] = None,
 ) -> list[CustomerResponse]:
-    """List all customers in the current tenant organization."""
-    return await service.list_customers(ctx)
+    """List customers in the current tenant organization."""
+    page = await service.list_customers(ctx, limit=limit, cursor=cursor)
+    apply_cursor_headers(response, next_cursor=page.next_cursor, has_more=page.has_more)
+    return page.items
 
 
 @router.post(
@@ -77,15 +83,20 @@ async def create_customer(
     response_model=list[QuoteOwnerResponse | QuoteTechnicianResponse],
 )
 async def list_quotes(
+    response: Response,
     ctx: Annotated[
         CurrentTenantContext,
         Depends(require_role(UserRole.OWNER, UserRole.TECHNICIAN)),
     ],
     service: Annotated[QuoteService, Depends(get_quote_service)],
     quote_status: Annotated[QuoteStatus | None, Query(alias="status")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    cursor: Annotated[UUID | None, Query()] = None,
 ) -> list[QuoteRoleResponse]:
     """List tenant quotes (cost and margin fields omitted for TECHNICIAN)."""
-    return await service.list_quotes(ctx, status=quote_status)
+    page = await service.list_quotes(ctx, status=quote_status, limit=limit, cursor=cursor)
+    apply_cursor_headers(response, next_cursor=page.next_cursor, has_more=page.has_more)
+    return page.items
 
 
 @router.post(

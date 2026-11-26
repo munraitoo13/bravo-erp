@@ -159,7 +159,7 @@ services:
       dockerfile: Dockerfile.dev
     container_name: bravo-erp-scheduler
     restart: unless-stopped
-    command: ["uv", "run", "taskiq", "scheduler", "src.worker:scheduler", "--fs-discover", "--reload", "--reload-dir", "/app/src"]
+    command: ["uv", "run", "taskiq", "scheduler", "src.worker:scheduler", "--send-timeout", "30"]
     depends_on:
       redis:
         condition: service_healthy
