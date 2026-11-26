@@ -1,9 +1,10 @@
 """SQLAlchemy 2.0 async repository for Organization and User lookups."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.tenants.models import Organization, RefreshToken, User
@@ -37,13 +38,13 @@ class TenantRepository:
         )
         return await self._session.scalar(stmt)
 
-    async def get_user_by_email(
+    async def get_users_by_email(
         self,
         email: str,
         *,
         organization_slug: str | None = None,
-    ) -> tuple[User, Organization] | None:
-        """Retrieve an active User and their Organization by email (and optional org slug)."""
+    ) -> list[tuple[User, Organization]]:
+        """Retrieve matching (User, Organization) pairs by email and optional organization slug."""
         stmt = (
             select(User, Organization)
             .join(Organization, User.organization_id == Organization.id)
@@ -51,12 +52,71 @@ class TenantRepository:
         )
         if organization_slug is not None:
             stmt = stmt.where(Organization.slug == organization_slug.strip())
+        else:
+            stmt = stmt.limit(2)
 
-        row = (await self._session.execute(stmt)).first()
-        if row is None:
-            return None
-        user, organization = row
-        return user, organization
+        rows = (await self._session.execute(stmt)).all()
+        return [(row[0], row[1]) for row in rows]
+
+    async def get_user_by_email(
+        self,
+        email: str,
+        *,
+        organization_slug: str | None = None,
+    ) -> tuple[User, Organization] | None:
+        """Retrieve a single User and Organization by email (and optional org slug)."""
+        matches = await self.get_users_by_email(email, organization_slug=organization_slug)
+        return matches[0] if matches else None
+
+    async def get_user_by_org_and_email(
+        self,
+        organization_id: UUID,
+        email: str,
+    ) -> User | None:
+        """Retrieve a User within a specific organization by email."""
+        stmt = select(User).where(
+            User.organization_id == organization_id,
+            User.email == email.lower().strip(),
+        )
+        return await self._session.scalar(stmt)
+
+    async def add_organization(self, organization: Organization) -> Organization:
+        """Add an Organization to the session and flush without committing."""
+        self._session.add(organization)
+        await self._session.flush()
+        return organization
+
+    async def add_user(self, user: User) -> User:
+        """Add a User to the session and flush without committing."""
+        self._session.add(user)
+        await self._session.flush()
+        return user
+
+    async def list_users(
+        self,
+        organization_id: UUID,
+        *,
+        limit: int | None = None,
+        cursor: UUID | None = None,
+    ) -> Sequence[User]:
+        """List users belonging to the given organization_id."""
+        stmt = select(User).where(User.organization_id == organization_id)
+        if cursor is not None:
+            stmt = stmt.where(User.id > cursor)
+        stmt = stmt.order_by(User.id.asc())
+        if limit is not None:
+            stmt = stmt.limit(limit + 1)
+        result = await self._session.scalars(stmt)
+        return result.all()
+
+    async def count_active_users(self, organization_id: UUID) -> int:
+        """Count active users in the given organization_id."""
+        stmt = select(func.count(User.id)).where(
+            User.organization_id == organization_id,
+            User.is_active.is_(True),
+        )
+        count = await self._session.scalar(stmt)
+        return int(count or 0)
 
     async def add_refresh_token(self, token: RefreshToken) -> RefreshToken:
         """Persist a new RefreshToken row and flush without committing."""

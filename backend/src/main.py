@@ -29,6 +29,7 @@ from src.modules.catalog.router import router as catalog_router
 from src.modules.quotes.router import router as quotes_router
 from src.modules.sizing.router import router as sizing_router
 from src.modules.tenants.router import router as auth_router
+from src.modules.tenants.router import tenants_router
 from src.modules.work_orders.router import router as work_orders_router
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger(__name__)
@@ -199,6 +200,7 @@ def create_app() -> FastAPI:
 
     app.include_router(router)
     app.include_router(auth_router, prefix=settings.api_v1_prefix)
+    app.include_router(tenants_router, prefix=settings.api_v1_prefix)
     app.include_router(catalog_router, prefix=settings.api_v1_prefix)
     app.include_router(sizing_router, prefix=settings.api_v1_prefix)
     app.include_router(quotes_router, prefix=settings.api_v1_prefix)

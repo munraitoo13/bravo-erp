@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
+from src.core import tenant_guard as _tenant_guard  # noqa: F401
 from src.core.config import get_settings
 
 NAMING_CONVENTION: dict[str, str] = {

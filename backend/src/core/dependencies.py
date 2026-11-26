@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 from src.core.exceptions import AuthenticationFailedError, RolePermissionDeniedError
 from src.core.security import UserRole, decode_access_token
+from src.core.tenant_guard import set_active_tenant_id
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -59,6 +60,7 @@ async def get_current_tenant_context(
         full_name=token_payload.full_name,
         is_demo=token_payload.is_demo,
     )
+    set_active_tenant_id(ctx.organization_id)
     structlog.contextvars.bind_contextvars(
         organization_id=str(ctx.organization_id),
         user_id=str(ctx.user_id),

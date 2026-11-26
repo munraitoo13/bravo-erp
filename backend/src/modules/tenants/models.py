@@ -4,11 +4,13 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     Enum,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -36,6 +38,18 @@ class Organization(Base):
     slug: Mapped[str] = mapped_column(String(80), nullable=False)
     document_cnpj: Mapped[str] = mapped_column(String(18), nullable=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    max_users: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=10,
+        server_default="10",
+    )
+    max_storage_bytes: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=524_288_000,
+        server_default="524288000",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

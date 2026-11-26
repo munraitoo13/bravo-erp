@@ -193,3 +193,21 @@
 - **Consequences & Trade-offs:**
   - **Pros:** Eliminates `localStorage` XSS token theft, enables immediate session revocation and refresh-token reuse detection, prevents demo DoS in prod, and provides a portable production container baseline.
   - **Cons:** Requires `refresh_tokens` Alembic migration and `credentials: "include"` on cross-origin browser requests.
+
+---
+
+## ADR-010: Defense-in-Depth SQLAlchemy Tenant Guard, Self-Service Onboarding, Team Management & Quotas
+
+- **Status:** Accepted (2026-11-26)
+- **Context:**
+  To evolve `bravo-erp` into a full multi-tenant SaaS while preserving ADR-002's PgBouncer/Taskiq compatibility:
+  1. Relying solely on manual `.where(Model.organization_id == ctx.organization_id)` filters leaves no safety net if a future query omits the filter.
+  2. There was no self-service organization onboarding (`POST /auth/register`), no `OWNER` team management (`/tenants/users`), no password change endpoint, and `get_user_by_email` silently returned the first match when an email existed in multiple organizations without `organization_slug`.
+  3. Organizations lacked basic per-tenant resource quotas (`max_users`, `max_storage_bytes`).
+- **Decision:**
+  1. **Defense-in-Depth Tenant Guard (`src/core/tenant_guard.py`):** Bind `active_tenant_id` in a `ContextVar` inside `get_current_tenant_context` (cleared on every request in `CorrelationIdMiddleware`) and attach a SQLAlchemy `Session` `do_orm_execute` listener applying `with_loader_criteria` (`organization_id == active_tenant_id`) to all tenant-scoped models on ORM `SELECT` statements (with an explicit `bypass_tenant_guard=True` execution option for system/public flows).
+  2. **Tenant Lifecycle & Disambiguation:** Add `POST /api/v1/auth/register`, `POST /api/v1/auth/change-password` (revoking all existing refresh tokens), `GET/POST /api/v1/tenants/users`, and `PATCH /api/v1/tenants/users/{user_id}/status` (revoking tokens on deactivation and blocking self-deactivation). Reject ambiguous multi-org email logins without `organization_slug` with `422 ambiguous_organization_email`.
+  3. **Per-Tenant Quotas:** Add `max_users` (default `10`) and `max_storage_bytes` (default `524288000`) to `organizations`, enforcing `max_users` when creating or reactivating users.
+- **Consequences & Trade-offs:**
+  - **Pros:** Enforces automatic tenant isolation even on un-filtered ORM `select()` calls without Postgres session-variable bleed, and unlocks full tenant self-service.
+  - **Cons:** Core/bulk `delete()`/`update()` statements and raw SQL still require explicit `organization_id` filtering per ADR-002.

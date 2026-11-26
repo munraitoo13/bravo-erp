@@ -1,9 +1,9 @@
 # `PLAN.md` — Living Execution Roadmap & Task Tracker
 
 > **Current Session Handoff Notes:**
-> - **Active Phase:** Phase 8: Security Hardening & Production Readiness (COMPLETE)
-> - **Completed in Current Turn:** Phase 8 (Tasks 8.1–8.4) completed and verified across all Quality Gates (ruff check/format, mypy --strict, 38/38 pytest Testcontainers tests, tsc, eslint, next build standalone, docker-compose.prod.yml config, and docker-compose.dev.yml runtime).
-> - **Next Immediate Action:** Ready for Phase C (SaaS Multi-Tenant Evolution) when desired.
+> - **Active Phase:** Phase 9: Multi-Tenant SaaS Evolution (COMPLETE)
+> - **Completed in Current Turn:** Phase 9 (Tasks 9.1–9.4) completed and verified across all Quality Gates (ruff check/format, mypy --strict, 42/42 pytest Testcontainers tests, tsc, eslint, Next.js 16.4.6 standalone build).
+> - **Next Immediate Action:** All hardening phases (Phases 7, 8, and 9) are complete and ready for review or merge to `main`.
 
 ---
 
@@ -309,3 +309,19 @@ docker compose -f docker-compose.dev.yml config
 - [x] **8.4: Production Dockerfiles, `docker-compose.prod.yml` & Security Tests**
   - Configure Next.js `output: "standalone"` + security headers, create multi-stage `backend/Dockerfile`, `frontend/Dockerfile`, and `docker-compose.prod.yml`.
   - Add `tests/integration/test_phase_b_security.py` and pass full Quality Gate + production build/compose validation.
+
+---
+
+## Phase 9: Multi-Tenant SaaS Evolution
+
+### Tasks
+- [x] **9.1: Defense-in-Depth SQLAlchemy Tenant Guard**
+  - Create `core/tenant_guard.py` with `ContextVar` + `do_orm_execute` `with_loader_criteria` listener across all tenant-scoped models.
+  - Wire lifecycle into `CorrelationIdMiddleware`, `get_current_tenant_context`, and `core/database.py`.
+- [x] **9.2: Per-Tenant Quotas & Alembic Migration**
+  - Add `max_users` and `max_storage_bytes` to `Organization` and `OrganizationResponse`, and generate/apply Alembic migration.
+- [x] **9.3: Onboarding, Team Management, Password Change & Login Disambiguation**
+  - Implement `POST /api/v1/auth/register`, `POST /api/v1/auth/change-password`, `GET/POST /api/v1/tenants/users`, `PATCH /api/v1/tenants/users/{user_id}/status`, and multi-org login disambiguation.
+- [x] **9.4: Integration Tests, Next.js Security Upgrade & Quality Gate**
+  - Upgrade `next` and `eslint-config-next` to latest GA (`16.4.6`).
+  - Add `tests/integration/test_phase_c_multitenancy.py` and pass full Quality Gate.

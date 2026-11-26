@@ -11,6 +11,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from src.core.tenant_guard import clear_active_tenant_id
+
 CORRELATION_ID_HEADER = "X-Correlation-ID"
 _SAFE_CORRELATION_ID_RE = re.compile(r"^[a-zA-Z0-9._-]{1,64}$")
 
@@ -69,6 +71,7 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         )
 
         structlog.contextvars.clear_contextvars()
+        clear_active_tenant_id()
         structlog.contextvars.bind_contextvars(
             correlation_id=correlation_id,
             http_method=request.method,
@@ -76,6 +79,9 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         )
         request.state.correlation_id = correlation_id
 
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        finally:
+            clear_active_tenant_id()
         response.headers[CORRELATION_ID_HEADER] = correlation_id
         return response

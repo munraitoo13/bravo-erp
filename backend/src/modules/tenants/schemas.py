@@ -19,6 +19,8 @@ class OrganizationResponse(BaseModel):
     slug: str
     document_cnpj: str
     is_demo: bool
+    max_users: int
+    max_storage_bytes: int
     created_at: datetime
 
 
@@ -52,6 +54,51 @@ class RefreshTokenRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     refresh_token: str | None = Field(default=None, min_length=16, max_length=256)
+
+
+class TenantRegisterRequest(BaseModel):
+    """Self-service onboarding payload creating a new Organization and its initial OWNER."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    organization_name: str = Field(min_length=2, max_length=160)
+    organization_slug: str = Field(
+        min_length=3,
+        max_length=80,
+        pattern=r"^[a-z0-9][a-z0-9-]{2,79}$",
+    )
+    document_cnpj: str = Field(min_length=11, max_length=18)
+    owner_full_name: str = Field(min_length=2, max_length=160)
+    owner_email: EmailStr
+    owner_password: str = Field(min_length=10, max_length=128)
+
+
+class TeamUserCreateRequest(BaseModel):
+    """Payload for an OWNER to provision a new team member within their Organization."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=10, max_length=128)
+    role: Literal[UserRole.OWNER, UserRole.TECHNICIAN] = UserRole.TECHNICIAN
+
+
+class TeamUserStatusUpdateRequest(BaseModel):
+    """Payload to activate or deactivate a team member."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    is_active: bool
+
+
+class ChangePasswordRequest(BaseModel):
+    """Authenticated user password change payload."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
 
 
 class AuthTokenResponse(BaseModel):
