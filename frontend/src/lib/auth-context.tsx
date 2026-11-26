@@ -21,6 +21,7 @@ import { ROLE_LABELS_PT_BR } from "@/lib/formatters";
 import type {
   LoginRequest,
   OrganizationResponse,
+  TenantRegisterRequest,
   UserResponse,
   UserRole,
 } from "@/types/api";
@@ -39,6 +40,7 @@ interface AuthContextValue {
   readonly demoPublicQuoteToken: string | null;
   readonly demoActiveWorkOrderId: string | null;
   readonly loginWithCredentials: (payload: LoginRequest) => Promise<void>;
+  readonly registerTenant: (payload: TenantRegisterRequest) => Promise<void>;
   readonly loginWithDemoPersona: (
     persona: UserRole,
     options?: { readonly redirect?: boolean }
@@ -151,6 +153,29 @@ export function AuthProvider({
     [queryClient, router]
   );
 
+  const registerTenant = useCallback(
+    async (payload: TenantRegisterRequest): Promise<void> => {
+      setIsSwitchingDemo(true);
+      try {
+        const res = await authApi.register(payload);
+        setStoredAccessToken();
+        setUser(res.user);
+        setOrganization(res.organization);
+        await queryClient.invalidateQueries();
+        toast.success(`Conta criada para ${res.organization.name}`, {
+          description: `Bem-vindo(a), ${res.user.full_name}.`,
+        });
+        router.push("/dashboard");
+      } catch (err) {
+        toastProblemError(err, "Não foi possível criar a conta");
+        throw err;
+      } finally {
+        setIsSwitchingDemo(false);
+      }
+    },
+    [queryClient, router]
+  );
+
   const loginWithDemoPersona = useCallback(
     async (
       persona: UserRole,
@@ -244,6 +269,7 @@ export function AuthProvider({
       demoPublicQuoteToken: demoMeta.demoPublicQuoteToken,
       demoActiveWorkOrderId: demoMeta.demoActiveWorkOrderId,
       loginWithCredentials,
+      registerTenant,
       loginWithDemoPersona,
       resetDemoData,
       logout,
@@ -256,6 +282,7 @@ export function AuthProvider({
       demoMeta.demoPublicQuoteToken,
       demoMeta.demoActiveWorkOrderId,
       loginWithCredentials,
+      registerTenant,
       loginWithDemoPersona,
       resetDemoData,
       logout,

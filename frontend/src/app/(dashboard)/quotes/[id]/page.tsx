@@ -5,26 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-  ArrowLeft,
-  CheckCircle2,
-  ClipboardList,
-  ExternalLink,
-  FileDown,
-  History,
-  Send,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, ExternalLink, FileDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -43,7 +25,27 @@ import {
   formatDatePtBr,
   formatDateTimePtBr,
 } from "@/lib/formatters";
-import { isQuoteOwnerItem, isQuoteOwnerResponse } from "@/types/api";
+import {
+  isQuoteOwnerItem,
+  isQuoteOwnerResponse,
+  type QuoteStatus,
+} from "@/types/api";
+
+function getQuoteStatusDotClass(status: QuoteStatus): string {
+  switch (status) {
+    case "APPROVED":
+    case "COMPLETED":
+      return "bg-emerald-400";
+    case "IN_PROGRESS":
+    case "SENT":
+      return "bg-sky-400";
+    case "CANCELED":
+    case "EXPIRED":
+      return "bg-red-400";
+    default:
+      return "bg-zinc-500";
+  }
+}
 
 export default function QuoteDetailPage(): React.JSX.Element {
   const params = useParams<{ id: string }>();
@@ -63,7 +65,7 @@ export default function QuoteDetailPage(): React.JSX.Element {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["quote", quoteId] });
       await queryClient.invalidateQueries({ queryKey: ["quotes"] });
-      toast.success("Proposta enviada ao cliente (DRAFT -> SENT)!");
+      toast.success("Proposta enviada ao cliente.");
     },
     onError: (err) => toastProblemError(err, "Erro ao enviar proposta"),
   });
@@ -75,12 +77,10 @@ export default function QuoteDetailPage(): React.JSX.Element {
       await queryClient.invalidateQueries({ queryKey: ["quotes"] });
       await queryClient.invalidateQueries({ queryKey: ["work-orders"] });
       await queryClient.invalidateQueries({ queryKey: ["catalog"] });
-      toast.success(
-        "Proposta Aprovada! Estoque reservado e Ordem de Serviço gerada."
-      );
+      toast.success("Proposta aprovada. Estoque reservado e O.S. gerada.");
     },
     onError: (err) =>
-      toastProblemError(err, "Conflito de Estoque ou Transição Inválida"),
+      toastProblemError(err, "Não foi possível aprovar a proposta"),
   });
 
   const cancelMutation = useMutation({
@@ -89,7 +89,7 @@ export default function QuoteDetailPage(): React.JSX.Element {
       await queryClient.invalidateQueries({ queryKey: ["quote", quoteId] });
       await queryClient.invalidateQueries({ queryKey: ["quotes"] });
       await queryClient.invalidateQueries({ queryKey: ["catalog"] });
-      toast.info("Proposta cancelada com sucesso.");
+      toast.info("Proposta cancelada.");
     },
     onError: (err) => toastProblemError(err, "Erro ao cancelar proposta"),
   });
@@ -97,8 +97,8 @@ export default function QuoteDetailPage(): React.JSX.Element {
   if (quoteQuery.isLoading || !quoteQuery.data) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
-        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-10 w-64 bg-zinc-800" />
+        <Skeleton className="h-64 w-full bg-zinc-800" />
       </div>
     );
   }
@@ -107,261 +107,273 @@ export default function QuoteDetailPage(): React.JSX.Element {
   const ownerQuote = isQuoteOwnerResponse(quote) ? quote : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link href="/quotes">
-            <Button variant="ghost" size="sm" className="gap-1.5">
-              <ArrowLeft className="size-4" />
-              Propostas
-            </Button>
-          </Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">
+      <div className="space-y-4">
+        <Link
+          href="/quotes"
+          className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
+        >
+          <ArrowLeft className="size-3.5" />
+          <span>Propostas</span>
+        </Link>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
                 {quote.customer.name}
               </h1>
-              <Badge variant="outline">
+              <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+                <span
+                  className={`size-1.5 rounded-full ${getQuoteStatusDotClass(quote.status)}`}
+                />
                 {QUOTE_STATUS_LABELS_PT_BR[quote.status]}
-              </Badge>
-              <Badge variant="secondary">v{quote.version}</Badge>
+              </span>
+              <span className="text-xs text-zinc-500 tabular-nums">
+                v{quote.version}
+              </span>
             </div>
-            <p className="text-xs text-slate-500">
-              CNPJ/CPF: {quote.customer.document_cpf_cnpj} • Validade:{" "}
+            <p className="text-xs text-zinc-500 tabular-nums">
+              {quote.customer.document_cpf_cnpj} · Validade:{" "}
               {formatDatePtBr(quote.valid_until)}
             </p>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/p/${quote.public_token}`}>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-            >
-              <ExternalLink className="size-4" />
-              Abrir Portal Público do Cliente
-            </Button>
-          </Link>
-
-          {quote.work_order_id && (
-            <Link href={`/work-orders/${quote.work_order_id}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={`/p/${quote.public_token}`}>
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-1.5 border-sky-300 bg-sky-50 text-sky-900"
+                className="h-8 border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs gap-1.5"
               >
-                <ClipboardList className="size-4" />
-                Abrir Ordem de Serviço
+                <ExternalLink className="size-3.5" />
+                Portal do cliente
               </Button>
             </Link>
-          )}
 
-          {quote.pdf_download_url && (
-            <a
-              href={quote.pdf_download_url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <FileDown className="size-4" />
-                Baixar PDF Assinado
-              </Button>
-            </a>
-          )}
+            {quote.work_order_id && (
+              <Link href={`/work-orders/${quote.work_order_id}`}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs"
+                >
+                  Abrir O.S.
+                </Button>
+              </Link>
+            )}
 
-          {quote.pdf_sha256_hash && (
-            <Link href={`/verify/${quote.pdf_sha256_hash}`}>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-900"
+            {quote.pdf_download_url && (
+              <a
+                href={quote.pdf_download_url}
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                <ShieldCheck className="size-4" />
-                Verificar SHA-256
-              </Button>
-            </Link>
-          )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs gap-1.5"
+                >
+                  <FileDown className="size-3.5" />
+                  Baixar PDF
+                </Button>
+              </a>
+            )}
 
-          {isOwner && quote.status === "DRAFT" && (
-            <Button
-              size="sm"
-              disabled={sendMutation.isPending}
-              onClick={() => sendMutation.mutate()}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-            >
-              <Send className="size-4" />
-              Enviar ao Cliente
-            </Button>
-          )}
+            {quote.pdf_sha256_hash && (
+              <Link href={`/verify/${quote.pdf_sha256_hash}`}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs"
+                >
+                  Verificar certificado
+                </Button>
+              </Link>
+            )}
 
-          {isOwner && quote.status === "SENT" && (
-            <Button
-              size="sm"
-              disabled={approveMutation.isPending}
-              onClick={() => approveMutation.mutate()}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-            >
-              <CheckCircle2 className="size-4" />
-              Aprovar e Reservar Estoque
-            </Button>
-          )}
-
-          {isOwner &&
-            ["DRAFT", "SENT", "APPROVED"].includes(quote.status) && (
+            {isOwner && quote.status === "DRAFT" && (
               <Button
                 size="sm"
-                variant="destructive"
-                disabled={cancelMutation.isPending}
-                onClick={() => cancelMutation.mutate()}
-                className="gap-1.5"
+                disabled={sendMutation.isPending}
+                onClick={() => sendMutation.mutate()}
+                className="h-8 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium"
               >
-                <XCircle className="size-4" />
-                Cancelar
+                Enviar ao cliente
               </Button>
             )}
+
+            {isOwner && quote.status === "SENT" && (
+              <Button
+                size="sm"
+                disabled={approveMutation.isPending}
+                onClick={() => approveMutation.mutate()}
+                className="h-8 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium"
+              >
+                Aprovar proposta
+              </Button>
+            )}
+
+            {isOwner &&
+              ["DRAFT", "SENT", "APPROVED"].includes(quote.status) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={cancelMutation.isPending}
+                  onClick={() => cancelMutation.mutate()}
+                  className="h-8 border-red-500/30 bg-transparent text-red-400 hover:bg-red-500/10 hover:text-red-300 text-xs"
+                >
+                  Cancelar
+                </Button>
+              )}
+          </div>
         </div>
       </div>
 
       {/* Line Items & Financial Totals */}
-      <Card>
-        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <CardTitle className="text-base font-bold">
-              Itens da Proposta Comercial ({quote.items.length})
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Valores monetários armazenados em centavos inteiros (ADR-007).
-            </CardDescription>
-          </div>
+      <section className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+        <div className="px-5 py-4 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-zinc-100">
+            Itens da proposta ({quote.items.length})
+          </h2>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs bg-slate-900 text-white px-4 py-2 rounded-xl">
+          <div className="flex flex-wrap items-center gap-5 text-xs tabular-nums">
             {ownerQuote && (
               <>
-                <span>
-                  Custo:{" "}
-                  <strong>{formatCentsToBrl(ownerQuote.total_cost_cents)}</strong>
+                <span className="text-zinc-400">
+                  Custo{" "}
+                  <strong className="text-zinc-200 font-medium">
+                    {formatCentsToBrl(ownerQuote.total_cost_cents)}
+                  </strong>
                 </span>
-                <span className="text-emerald-400">
-                  Margem:{" "}
-                  <strong>
-                    {Number(ownerQuote.margin_percent).toFixed(2)}%
+                <span className="text-zinc-400">
+                  Margem{" "}
+                  <strong className="text-emerald-400 font-medium">
+                    {Number(ownerQuote.margin_percent).toFixed(1)}%
                   </strong>
                 </span>
               </>
             )}
-            <span>
-              Total Venda:{" "}
-              <strong className="text-sm text-amber-300">
+            <span className="text-zinc-400">
+              Total{" "}
+              <strong className="text-sm text-zinc-50 font-semibold">
                 {formatCentsToBrl(quote.total_sale_cents)}
               </strong>
             </span>
           </div>
-        </CardHeader>
+        </div>
 
-        <CardContent>
-          <div className="rounded-lg border border-slate-200 overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-slate-50">
-                  <TableHead>SKU</TableHead>
-                  <TableHead>Descrição (PT-BR)</TableHead>
-                  <TableHead>Categoria</TableHead>
-                  <TableHead className="text-right">Qtd.</TableHead>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-b border-white/[0.06] hover:bg-transparent">
+                <TableHead className="text-xs font-medium text-zinc-400 h-10 px-5">
+                  Código
+                </TableHead>
+                <TableHead className="text-xs font-medium text-zinc-400 h-10">
+                  Descrição
+                </TableHead>
+                <TableHead className="text-xs font-medium text-zinc-400 h-10">
+                  Categoria
+                </TableHead>
+                <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                  Qtd.
+                </TableHead>
+                {ownerQuote && (
+                  <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                    Custo unit.
+                  </TableHead>
+                )}
+                <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                  Venda unit.
+                </TableHead>
+                <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right pr-5">
+                  Subtotal
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {quote.items.map((item) => (
+                <TableRow
+                  key={item.id}
+                  className="border-b border-white/[0.05] hover:bg-white/[0.02]"
+                >
+                  <TableCell className="font-mono text-xs text-zinc-300 px-5">
+                    {item.sku}
+                  </TableCell>
+                  <TableCell className="text-xs font-medium text-zinc-100">
+                    {item.name_pt_br}
+                  </TableCell>
+                  <TableCell className="text-xs text-zinc-400">
+                    {CATEGORY_LABELS_PT_BR[item.category]}
+                  </TableCell>
+                  <TableCell className="text-right text-xs font-medium text-zinc-200 tabular-nums">
+                    {item.quantity}
+                  </TableCell>
                   {ownerQuote && (
-                    <TableHead className="text-right">Custo Unit.</TableHead>
+                    <TableCell className="text-right text-xs text-zinc-500 tabular-nums">
+                      {isQuoteOwnerItem(item)
+                        ? formatCentsToBrl(item.unit_cost_cents)
+                        : "—"}
+                    </TableCell>
                   )}
-                  <TableHead className="text-right">Venda Unit.</TableHead>
-                  <TableHead className="text-right">Subtotal Venda</TableHead>
+                  <TableCell className="text-right text-xs text-zinc-300 tabular-nums">
+                    {formatCentsToBrl(item.unit_sale_cents)}
+                  </TableCell>
+                  <TableCell className="text-right text-xs font-medium text-zinc-100 tabular-nums pr-5">
+                    {formatCentsToBrl(item.line_total_sale_cents)}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {quote.items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-mono text-xs font-semibold">
-                      {item.sku}
-                    </TableCell>
-                    <TableCell className="text-xs font-medium">
-                      {item.name_pt_br}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <Badge variant="outline" className="text-[10px]">
-                        {CATEGORY_LABELS_PT_BR[item.category]}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-bold text-xs">
-                      {item.quantity}
-                    </TableCell>
-                    {ownerQuote && (
-                      <TableCell className="text-right text-xs text-slate-500">
-                        {isQuoteOwnerItem(item)
-                          ? formatCentsToBrl(item.unit_cost_cents)
-                          : "—"}
-                      </TableCell>
-                    )}
-                    <TableCell className="text-right text-xs">
-                      {formatCentsToBrl(item.unit_sale_cents)}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold text-xs">
-                      {formatCentsToBrl(item.line_total_sale_cents)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
 
-      {/* Immutable Audit Log Trail */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-bold flex items-center gap-2">
-            <History className="size-4 text-slate-600" />
-            Trilha de Auditoria Imutável (audit_logs)
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Registro de transições de estado, IP do aprovador e reservas de
-            estoque.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {quote.audit_logs.length === 0 ? (
-            <p className="text-xs text-slate-500">
-              Nenhum evento de auditoria registrado.
-            </p>
-          ) : (
-            quote.audit_logs.map((log) => (
+      {/* History */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+        <div className="px-5 py-4 border-b border-white/[0.06]">
+          <h2 className="text-sm font-semibold text-zinc-100">
+            Histórico de alterações
+          </h2>
+        </div>
+
+        {quote.audit_logs.length === 0 ? (
+          <div className="p-6 text-xs text-zinc-500">
+            Nenhum evento registrado.
+          </div>
+        ) : (
+          <div className="divide-y divide-white/[0.06]">
+            {quote.audit_logs.map((log) => (
               <div
                 key={log.id}
-                className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
               >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="font-mono text-[10px]">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="font-mono text-[11px] font-medium text-zinc-200">
                       {log.action}
-                    </Badge>
-                    <span className="text-slate-600">
-                      IP: <code>{log.actor_ip ?? "sistema"}</code>
+                    </span>
+                    <span className="text-zinc-500">
+                      Origem: {log.actor_ip ?? "sistema"}
                     </span>
                   </div>
-                  <p className="text-slate-700 font-mono text-[11px]">
+                  <p className="text-[11px] font-mono text-zinc-500 truncate">
                     {log.previous_state
                       ? `${JSON.stringify(log.previous_state)} → `
                       : ""}
                     {JSON.stringify(log.new_state)}
                   </p>
                 </div>
-                <span className="text-slate-500 shrink-0">
+                <span className="text-zinc-500 tabular-nums shrink-0">
                   {formatDateTimePtBr(log.created_at)}
                 </span>
               </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

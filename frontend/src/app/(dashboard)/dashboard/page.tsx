@@ -3,30 +3,8 @@
 import React from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Calculator,
-  ClipboardList,
-  DollarSign,
-  ExternalLink,
-  FileSpreadsheet,
-  Lock,
-  PlusCircle,
-  ShieldAlert,
-  ShieldCheck,
-  TrendingUp,
-  Wrench,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { quotesApi, workOrdersApi } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -36,7 +14,41 @@ import {
   formatCentsToBrl,
   formatDatePtBr,
 } from "@/lib/formatters";
-import { isQuoteOwnerResponse } from "@/types/api";
+import {
+  isQuoteOwnerResponse,
+  type QuoteStatus,
+  type WorkOrderStatus,
+} from "@/types/api";
+
+function getQuoteStatusDotClass(status: QuoteStatus): string {
+  switch (status) {
+    case "APPROVED":
+    case "COMPLETED":
+      return "bg-emerald-400";
+    case "IN_PROGRESS":
+    case "SENT":
+      return "bg-sky-400";
+    case "CANCELED":
+    case "EXPIRED":
+      return "bg-red-400";
+    default:
+      return "bg-zinc-500";
+  }
+}
+
+function getWorkOrderStatusDotClass(status: WorkOrderStatus): string {
+  switch (status) {
+    case "COMPLETED":
+      return "bg-emerald-400";
+    case "IN_FIELD":
+    case "SCHEDULED":
+      return "bg-sky-400";
+    case "CANCELED":
+      return "bg-red-400";
+    default:
+      return "bg-zinc-500";
+  }
+}
 
 export default function DashboardPage(): React.JSX.Element {
   const { user } = useAuth();
@@ -92,340 +104,275 @@ export default function DashboardPage(): React.JSX.Element {
       : 0;
 
   const activeWorkOrdersCount = workOrders.filter(
-    (wo) => wo.status !== "COMPLETED"
+    (wo) => wo.status !== "COMPLETED" && wo.status !== "CANCELED"
   ).length;
 
   return (
-    <div className="space-y-6">
-      {/* Page Header & Quick Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Painel Executivo & Operacional
+    <div className="space-y-10">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
+            Painel
           </h1>
-          <p className="text-sm text-slate-600">
-            Acompanhamento em tempo real de propostas CFTV, ordens de serviço em
-            campo e radar preventivo de garantias.
+          <p className="text-sm text-zinc-400">
+            Resumo de propostas, ordens de serviço e garantias.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Link href="/sizing">
-            <Button variant="outline" className="gap-1.5">
-              <Calculator className="size-4 text-emerald-600" />
-              Calculadora CFTV
+            <Button
+              variant="outline"
+              className="h-9 border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs font-medium"
+            >
+              Dimensionamento
             </Button>
           </Link>
           <Link href="/quotes/new">
-            <Button className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5">
-              <PlusCircle className="size-4" />
-              Nova Proposta Comercial
+            <Button className="h-9 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium gap-1.5">
+              <Plus className="size-3.5" />
+              Nova proposta
             </Button>
           </Link>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center justify-between text-xs">
-              <span>Volume Total Orçado</span>
-              <FileSpreadsheet className="size-4 text-slate-400" />
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold text-slate-900">
-              {quotesQuery.isLoading ? (
-                <Skeleton className="h-8 w-32" />
-              ) : (
-                formatCentsToBrl(totalQuotedCents)
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-500">
-            {quotes.length} proposta(s) comercial(is) registrada(s)
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center justify-between text-xs">
-              <span>Receita Aprovada / Executada</span>
-              <DollarSign className="size-4 text-emerald-600" />
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold text-emerald-700">
-              {quotesQuery.isLoading ? (
-                <Skeleton className="h-8 w-32" />
-              ) : (
-                formatCentsToBrl(approvedRevenueCents)
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-500">
-            {approvedQuotes.length} projeto(s) com estoque reservado/concluído
-          </CardContent>
-        </Card>
-
-        <Card className={isOwner ? "border-emerald-200 bg-emerald-50/30" : "bg-slate-100/80"}>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center justify-between text-xs">
-              <span>Margem Bruta & Custo (RBAC)</span>
-              {isOwner ? (
-                <TrendingUp className="size-4 text-emerald-600" />
-              ) : (
-                <Lock className="size-4 text-slate-500" />
-              )}
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold text-slate-900">
-              {isOwner ? (
-                quotesQuery.isLoading ? (
-                  <Skeleton className="h-8 w-24" />
-                ) : (
-                  `${weightedMarginPercent.toFixed(2)}%`
-                )
-              ) : (
-                <span className="text-sm font-semibold text-slate-500">
-                  Restrito ao Proprietário
-                </span>
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-600">
-            {isOwner ? (
-              <span>
-                Custo total: <strong>{formatCentsToBrl(totalOwnerCostCents)}</strong>{" "}
-                • Lucro:{" "}
-                <strong>
-                  {formatCentsToBrl(totalOwnerSaleCents - totalOwnerCostCents)}
-                </strong>
-              </span>
+      {/* KPI Strip */}
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${
+          isOwner ? "lg:grid-cols-4" : "lg:grid-cols-3"
+        }`}
+      >
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-2">
+          <span className="block text-xs font-medium text-zinc-400">
+            Volume orçado
+          </span>
+          <div className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+            {quotesQuery.isLoading ? (
+              <Skeleton className="h-8 w-28 bg-zinc-800" />
             ) : (
-              <span>
-                Campos <code>total_cost_cents</code> e{" "}
-                <code>margin_percent</code> omitidos pelo schema Pydantic{" "}
-                <code>QuoteTechnicianResponse</code>.
-              </span>
+              formatCentsToBrl(totalQuotedCents)
             )}
-          </CardContent>
-        </Card>
+          </div>
+          <p className="text-xs text-zinc-500">
+            {quotes.length} proposta(s) registrada(s)
+          </p>
+        </div>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center justify-between text-xs">
-              <span>Ordens de Serviço em Campo</span>
-              <Wrench className="size-4 text-sky-600" />
-            </CardDescription>
-            <CardTitle className="text-2xl font-bold text-slate-900">
-              {workOrdersQuery.isLoading ? (
-                <Skeleton className="h-8 w-16" />
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-2">
+          <span className="block text-xs font-medium text-zinc-400">
+            Receita aprovada
+          </span>
+          <div className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+            {quotesQuery.isLoading ? (
+              <Skeleton className="h-8 w-28 bg-zinc-800" />
+            ) : (
+              formatCentsToBrl(approvedRevenueCents)
+            )}
+          </div>
+          <p className="text-xs text-zinc-500">
+            {approvedQuotes.length} projeto(s) aprovado(s)
+          </p>
+        </div>
+
+        {isOwner && (
+          <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-2">
+            <span className="block text-xs font-medium text-zinc-400">
+              Margem média
+            </span>
+            <div className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+              {quotesQuery.isLoading ? (
+                <Skeleton className="h-8 w-20 bg-zinc-800" />
               ) : (
-                `${activeWorkOrdersCount} ativa(s)`
+                `${weightedMarginPercent.toFixed(1)}%`
               )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-slate-500">
-            Total de {workOrders.length} O.S. emitida(s) na organização
-          </CardContent>
-        </Card>
+            </div>
+            <p className="text-xs text-zinc-500 tabular-nums">
+              Lucro bruto de{" "}
+              {formatCentsToBrl(totalOwnerSaleCents - totalOwnerCostCents)}
+            </p>
+          </div>
+        )}
+
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-2">
+          <span className="block text-xs font-medium text-zinc-400">
+            Ordens em aberto
+          </span>
+          <div className="text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
+            {workOrdersQuery.isLoading ? (
+              <Skeleton className="h-8 w-16 bg-zinc-800" />
+            ) : (
+              activeWorkOrdersCount
+            )}
+          </div>
+          <p className="text-xs text-zinc-500">
+            {workOrders.length} ordem(ns) no total
+          </p>
+        </div>
       </div>
 
-      {/* 11-Month Preventive Maintenance & Warranty Radar (Owner Only) */}
-      {isOwner && (
-        <Card className="border-amber-300 bg-amber-50/40">
-          <CardHeader className="pb-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="size-9 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-700">
-                  <ShieldAlert className="size-5" />
-                </div>
-                <div>
-                  <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    Radar de Renovação de Garantia & Manutenção Preventiva (11
-                    Meses)
-                    <Badge className="bg-amber-500 text-slate-950 font-semibold">
-                      {expiringWarranties.length} Alerta(s)
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription className="text-xs text-slate-600">
-                    Instalações concluídas há ~11 meses identificadas pelo job
-                    Taskiq (<code>warranty_cron.py</code>) para oferta de
-                    contrato de manutenção preventiva antes do vencimento de 12
-                    meses.
-                  </CardDescription>
-                </div>
-              </div>
-              <Link href="/vault">
-                <Button variant="outline" size="sm" className="gap-1.5">
-                  <ShieldCheck className="size-4 text-emerald-700" />
-                  Abrir Cofre de Garantias
-                </Button>
-              </Link>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {warrantiesQuery.isLoading ? (
-              <Skeleton className="h-20 w-full" />
-            ) : expiringWarranties.length === 0 ? (
-              <p className="text-xs text-slate-600">
-                Nenhuma instalação próxima ao vencimento de 12 meses no momento.
+      {/* Expiring Warranties (Owner Only, Shown Only When Alerts Exist) */}
+      {isOwner && expiringWarranties.length > 0 && (
+        <section className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+          <div className="px-5 py-4 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-semibold text-zinc-100">
+                Garantias próximas do vencimento
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Instalações com manutenção preventiva recomendada antes de
+                completar 12 meses.
               </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {expiringWarranties.map((item) => (
-                  <div
-                    key={item.work_order_id}
-                    className="rounded-xl bg-white border border-amber-200 p-4 shadow-xs flex flex-col justify-between gap-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm text-slate-900">
-                          {item.customer_name}
-                        </span>
-                        <Badge className="bg-amber-100 text-amber-900 border-amber-300">
-                          Vence em {item.days_until_expiration} dia(s)
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-slate-600">
-                        Garantia até:{" "}
-                        <strong>
-                          {formatDatePtBr(item.warranty_expires_at)}
-                        </strong>{" "}
-                        • WhatsApp: <strong>{item.customer_phone_whatsapp}</strong>
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Cloud P2P:{" "}
-                        <code className="bg-slate-100 px-1.5 py-0.5 rounded">
-                          {item.cloud_p2p_id ?? "N/A"}
-                        </code>{" "}
-                        • {item.installed_serials_count} equipamento(s) com S/N
-                        rastreado(s)
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                      <span className="text-[11px] text-amber-800 flex items-center gap-1 font-medium">
-                        <AlertTriangle className="size-3.5" />
-                        Alerta preventivo disparado no Outbox
-                      </span>
-                      <Link href={`/work-orders/${item.work_order_id}`}>
-                        <Button size="xs" variant="outline" className="gap-1">
-                          Inspecionar O.S. & S/Ns
-                          <ArrowRight className="size-3" />
-                        </Button>
-                      </Link>
-                    </div>
+            </div>
+            <Link
+              href="/vault"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white transition-colors shrink-0"
+            >
+              <span>Abrir garantias</span>
+              <ArrowRight className="size-3.5" />
+            </Link>
+          </div>
+
+          <div className="divide-y divide-white/[0.06]">
+            {expiringWarranties.map((item) => (
+              <div
+                key={item.work_order_id}
+                className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-sm font-medium text-zinc-100">
+                      {item.customer_name}
+                    </span>
+                    <span className="text-xs font-medium text-amber-400 tabular-nums">
+                      Vence em {item.days_until_expiration} dia(s)
+                    </span>
                   </div>
-                ))}
+                  <p className="text-xs text-zinc-500">
+                    Garantia até {formatDatePtBr(item.warranty_expires_at)} ·{" "}
+                    {item.customer_phone_whatsapp} ·{" "}
+                    {item.installed_serials_count} equipamento(s)
+                  </p>
+                </div>
+
+                <Link
+                  href={`/work-orders/${item.work_order_id}`}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-300 hover:text-white transition-colors shrink-0"
+                >
+                  <span>Ver O.S.</span>
+                  <ArrowRight className="size-3.5" />
+                </Link>
               </div>
-            )}
-          </CardContent>
-        </Card>
+            ))}
+          </div>
+        </section>
       )}
 
-      {/* Two-Column Operational Overview: Quotes & Field Work Orders */}
+      {/* Two-Column Operational Lists */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Commercial Proposals */}
-        <Card>
-          <CardHeader className="pb-3 flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-bold">
-                Propostas Comerciais Recentes
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Ciclo de vida com aprovação pública e bloqueio pessimista de
-                estoque
-              </CardDescription>
-            </div>
-            <Link href="/quotes">
-              <Button variant="ghost" size="sm" className="gap-1 text-xs">
-                Ver todas
-                <ArrowRight className="size-3.5" />
-              </Button>
+        {/* Recent Proposals */}
+        <section className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+          <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-zinc-100">
+              Propostas recentes
+            </h2>
+            <Link
+              href="/quotes"
+              className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              <span>Ver todas</span>
+              <ArrowRight className="size-3.5" />
             </Link>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {quotesQuery.isLoading ? (
-              <Skeleton className="h-36 w-full" />
-            ) : quotes.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Nenhum orçamento cadastrado.
-              </p>
-            ) : (
-              quotes.slice(0, 5).map((quote) => (
+          </div>
+
+          {quotesQuery.isLoading ? (
+            <div className="p-5 space-y-3">
+              <Skeleton className="h-12 w-full bg-zinc-800" />
+              <Skeleton className="h-12 w-full bg-zinc-800" />
+            </div>
+          ) : quotes.length === 0 ? (
+            <div className="p-6 text-xs text-zinc-500">
+              Nenhuma proposta registrada.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {quotes.slice(0, 5).map((quote) => (
                 <div
                   key={quote.id}
-                  className="rounded-lg border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white hover:border-slate-300 transition-colors"
+                  className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/[0.02] transition-colors"
                 >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm text-slate-900">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="text-sm font-medium text-zinc-100 truncate">
                         {quote.customer.name}
                       </span>
-                      <Badge variant="outline" className="text-[11px]">
+                      <span className="inline-flex items-center gap-1.5 text-xs text-zinc-400">
+                        <span
+                          className={`size-1.5 rounded-full ${getQuoteStatusDotClass(quote.status)}`}
+                        />
                         {QUOTE_STATUS_LABELS_PT_BR[quote.status]}
-                      </Badge>
+                      </span>
                     </div>
-                    <p className="text-xs text-slate-500">
-                      Valor de Venda:{" "}
-                      <strong className="text-slate-800">
-                        {formatCentsToBrl(quote.total_sale_cents)}
-                      </strong>
+                    <p className="text-xs text-zinc-500 tabular-nums">
+                      {formatCentsToBrl(quote.total_sale_cents)}
                       {isQuoteOwnerResponse(quote) && (
-                        <span className="ml-2 text-emerald-700 font-medium">
-                          • Margem: {Number(quote.margin_percent).toFixed(1)}%
+                        <span>
+                          {" "}
+                          · Margem {Number(quote.margin_percent).toFixed(1)}%
                         </span>
                       )}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <Link href={`/p/${quote.public_token}`}>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        className="gap-1 text-amber-800 border-amber-300 bg-amber-50 hover:bg-amber-100"
-                      >
-                        <ExternalLink className="size-3" />
-                        Portal Cliente
-                      </Button>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <Link
+                      href={`/p/${quote.public_token}`}
+                      className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
+                    >
+                      Portal
                     </Link>
-                    <Link href={`/quotes/${quote.id}`}>
-                      <Button size="xs" variant="secondary">
-                        Detalhes
-                      </Button>
+                    <Link
+                      href={`/quotes/${quote.id}`}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-zinc-200 hover:text-white transition-colors"
+                    >
+                      <span>Abrir</span>
+                      <ArrowRight className="size-3" />
                     </Link>
                   </div>
                 </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Field Work Orders */}
-        <Card>
-          <CardHeader className="pb-3 flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-bold">
-                Ordens de Serviço de Instalação (CFTV)
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Checklist de campo, fotos no MinIO e Cofre de Números de Série
-              </CardDescription>
-            </div>
-            <Link href="/work-orders">
-              <Button variant="ghost" size="sm" className="gap-1 text-xs">
-                Ver todas
-                <ArrowRight className="size-3.5" />
-              </Button>
+        <section className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+          <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-zinc-100">
+              Ordens de serviço
+            </h2>
+            <Link
+              href="/work-orders"
+              className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
+            >
+              <span>Ver todas</span>
+              <ArrowRight className="size-3.5" />
             </Link>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {workOrdersQuery.isLoading ? (
-              <Skeleton className="h-36 w-full" />
-            ) : workOrders.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Nenhuma Ordem de Serviço ativa.
-              </p>
-            ) : (
-              workOrders.slice(0, 5).map((wo) => {
+          </div>
+
+          {workOrdersQuery.isLoading ? (
+            <div className="p-5 space-y-3">
+              <Skeleton className="h-12 w-full bg-zinc-800" />
+              <Skeleton className="h-12 w-full bg-zinc-800" />
+            </div>
+          ) : workOrders.length === 0 ? (
+            <div className="p-6 text-xs text-zinc-500">
+              Nenhuma ordem de serviço ativa.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {workOrders.slice(0, 5).map((wo) => {
                 const checkedSteps = wo.checklist_json.filter(
                   (s) => s.is_checked
                 ).length;
@@ -433,46 +380,40 @@ export default function DashboardPage(): React.JSX.Element {
                 return (
                   <div
                     key={wo.id}
-                    className="rounded-lg border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white hover:border-slate-300 transition-colors"
+                    className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/[0.02] transition-colors"
                   >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm text-slate-900">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-sm font-medium text-zinc-100 truncate">
                           {wo.customer.name}
                         </span>
-                        <Badge
-                          variant="outline"
-                          className={
-                            wo.status === "COMPLETED"
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                              : "bg-sky-50 text-sky-800 border-sky-200"
-                          }
-                        >
+                        <span className="inline-flex items-center gap-1.5 text-xs text-zinc-400">
+                          <span
+                            className={`size-1.5 rounded-full ${getWorkOrderStatusDotClass(wo.status)}`}
+                          />
                           {WORK_ORDER_STATUS_LABELS_PT_BR[wo.status]}
-                        </Badge>
+                        </span>
                       </div>
-                      <p className="text-xs text-slate-500">
-                        Checklist: {checkedSteps}/{totalSteps} • Fotos:{" "}
-                        {wo.installation_photos_keys.length} • S/Ns Registrados:{" "}
-                        {wo.installed_serials.length}
+                      <p className="text-xs text-zinc-500 tabular-nums">
+                        Checklist {checkedSteps}/{totalSteps} ·{" "}
+                        {wo.installation_photos_keys.length} foto(s) ·{" "}
+                        {wo.installed_serials.length} serial(is)
                       </p>
                     </div>
 
-                    <Link href={`/work-orders/${wo.id}`}>
-                      <Button
-                        size="xs"
-                        className="bg-slate-900 hover:bg-slate-800 text-white gap-1"
-                      >
-                        <ClipboardList className="size-3" />
-                        Executar O.S.
-                      </Button>
+                    <Link
+                      href={`/work-orders/${wo.id}`}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-zinc-200 hover:text-white transition-colors shrink-0"
+                    >
+                      <span>Abrir</span>
+                      <ArrowRight className="size-3" />
                     </Link>
                   </div>
                 );
-              })
-            )}
-          </CardContent>
-        </Card>
+              })}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

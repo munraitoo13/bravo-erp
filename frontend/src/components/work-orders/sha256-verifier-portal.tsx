@@ -6,19 +6,10 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CheckCircle2,
-  Fingerprint,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -50,38 +41,41 @@ export function Sha256VerifierPortal({
 
   if (verifyQuery.isLoading) {
     return (
-      <div className="max-w-4xl mx-auto p-6 space-y-4">
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-64 w-full" />
+      <div className="min-h-screen bg-[#09090B]">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-4">
+          <Skeleton className="h-14 w-full rounded-xl bg-zinc-900" />
+          <Skeleton className="h-72 w-full rounded-xl bg-zinc-900" />
+        </div>
       </div>
     );
   }
 
   if (verifyQuery.isError || !verifyQuery.data) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
-        <Card className="max-w-lg w-full border-red-300">
-          <CardHeader>
-            <div className="flex items-center gap-2 text-red-600">
-              <ShieldAlert className="size-6" />
-              <CardTitle>Hash Criptográfico Não Localizado</CardTitle>
-            </div>
-            <CardDescription>
-              Nenhum certificado de proposta ou garantia corresponde ao digest
-              SHA-256 informado.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <code className="block text-xs bg-slate-100 p-2.5 rounded break-all">
-              {sha256Hash}
-            </code>
-            <Link href="/vault">
-              <Button variant="outline" className="w-full">
-                Voltar ao Cofre de Garantias (/vault)
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
+      <div className="min-h-screen bg-[#09090B] flex items-center justify-center p-6">
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-8 max-w-lg w-full space-y-4">
+          <div className="flex items-center gap-2.5 text-red-400">
+            <ShieldAlert className="size-5 shrink-0" />
+            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">
+              Certificado não encontrado
+            </h1>
+          </div>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            Nenhum certificado de proposta ou garantia corresponde ao digest
+            SHA-256 informado.
+          </p>
+          <code className="block rounded-lg border border-white/[0.06] bg-[#09090B] p-3 font-mono text-xs text-zinc-300 break-all">
+            {sha256Hash}
+          </code>
+          <Link href="/vault" className="block">
+            <Button
+              size="sm"
+              className="w-full h-9 bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs"
+            >
+              Voltar ao Cofre de Garantias
+            </Button>
+          </Link>
+        </div>
       </div>
     );
   }
@@ -89,174 +83,195 @@ export function Sha256VerifierPortal({
   const doc = verifyQuery.data;
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-12">
-      <div className="bg-slate-950 text-slate-100 px-4 py-2.5 border-b border-slate-800">
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
-            <Fingerprint className="size-4" />
-            Verificador Público de Autenticidade Criptográfica SHA-256
-          </span>
-          <Link href="/vault">
-            <Button
-              size="xs"
-              variant="outline"
-              className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800 gap-1"
-            >
-              <ArrowLeft className="size-3" />
-              Voltar ao Cofre de Garantias
-            </Button>
+    <div className="min-h-screen bg-[#09090B] text-zinc-100">
+      {/* Minimal Top Bar */}
+      <header className="border-b border-white/[0.08] bg-[#09090B]">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-8 rounded-lg border border-white/[0.1] bg-[#111113] flex items-center justify-center shrink-0">
+              <ShieldCheck className="size-4 text-zinc-100" />
+            </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-semibold tracking-tight text-zinc-100 truncate">
+                Bravo ERP
+              </span>
+              <span className="text-xs text-zinc-600 hidden sm:inline">·</span>
+              <span className="text-xs text-zinc-500 hidden sm:inline truncate">
+                Verificação de Certificado
+              </span>
+            </div>
+          </div>
+
+          <Link
+            href="/vault"
+            className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+          >
+            <ArrowLeft className="size-3.5" />
+            <span>Cofre de Garantias</span>
           </Link>
         </div>
-      </div>
+      </header>
 
-      <main className="max-w-4xl mx-auto px-4 pt-6 space-y-6">
-        <Card className="border-emerald-300 shadow-lg">
-          <CardHeader className="bg-emerald-950 text-white rounded-t-xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="size-12 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
-                  <ShieldCheck className="size-7" />
-                </div>
-                <div>
-                  <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
-                    Documento Autêntico & Certificado Verificado
-                    <CheckCircle2 className="size-5 text-emerald-400" />
-                  </CardTitle>
-                  <CardDescription className="text-xs text-emerald-200">
-                    Emitido por {doc.organization_name} (CNPJ:{" "}
-                    {doc.organization_cnpj})
-                  </CardDescription>
-                </div>
-              </div>
-
-              <Badge
-                className={
-                  doc.is_warranty_active
-                    ? "bg-emerald-400 text-slate-950 font-bold"
-                    : "bg-amber-400 text-slate-950 font-bold"
-                }
-              >
-                {doc.is_warranty_active
-                  ? "GARANTIA ATIVA"
-                  : "PROPOSTA AUTENTICADA"}
-              </Badge>
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 pb-16">
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+          {/* Header */}
+          <div className="p-6 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h1 className="text-lg font-semibold tracking-tight text-zinc-100 flex items-center gap-2">
+                <CheckCircle2 className="size-4 text-emerald-400 shrink-0" />
+                <span>Documento Autêntico e Verificado</span>
+              </h1>
+              <p className="text-xs text-zinc-400">
+                Emitido por {doc.organization_name} · CNPJ{" "}
+                <span className="font-mono text-zinc-300">
+                  {doc.organization_cnpj}
+                </span>
+              </p>
             </div>
-          </CardHeader>
 
-          <CardContent className="p-6 space-y-6">
-            {/* SHA-256 Digest Box */}
-            <div className="rounded-xl bg-slate-900 text-slate-100 p-4 space-y-1">
-              <span className="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold block">
-                Assinatura Digital SHA-256 do PDF (WeasyPrint)
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs font-medium shrink-0 ${
+                doc.is_warranty_active ? "text-emerald-400" : "text-amber-400"
+              }`}
+            >
+              <span
+                className={`size-1.5 rounded-full ${
+                  doc.is_warranty_active ? "bg-emerald-400" : "bg-amber-400"
+                }`}
+              />
+              {doc.is_warranty_active
+                ? "Garantia ativa"
+                : "Proposta autenticada"}
+            </span>
+          </div>
+
+          {/* SHA-256 Digest & Metadata */}
+          <div className="p-6 border-b border-white/[0.06] space-y-5">
+            <div className="rounded-lg border border-white/[0.06] bg-[#09090B] p-4 space-y-1.5">
+              <span className="text-[11px] uppercase tracking-wider text-zinc-500 block">
+                Assinatura Digital SHA-256
               </span>
-              <code className="text-xs font-mono break-all text-white block">
+              <code className="text-xs font-mono break-all text-zinc-200 block">
                 {doc.pdf_sha256_hash}
               </code>
             </div>
 
-            {/* Metadata Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs">
-              <div>
-                <span className="text-slate-500 block">Cliente</span>
-                <strong className="text-slate-900 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-lg border border-white/[0.06] bg-[#09090B] p-4 text-xs">
+              <div className="space-y-1">
+                <span className="text-[11px] text-zinc-500 block">Cliente</span>
+                <div className="text-sm font-medium text-zinc-100">
                   {doc.customer_name}
-                </strong>
-                <span className="block text-slate-500">
-                  Doc: {doc.customer_document_masked}
+                </div>
+                <span className="block font-mono text-zinc-400">
+                  {doc.customer_document_masked}
                 </span>
               </div>
-              <div>
-                <span className="text-slate-500 block">
-                  Status & Valor Comercial
+
+              <div className="space-y-1">
+                <span className="text-[11px] text-zinc-500 block">
+                  Status e Valor
                 </span>
-                <strong className="text-slate-900">
+                <div className="font-medium text-zinc-100">
                   {QUOTE_STATUS_LABELS_PT_BR[doc.quote_status]} (v
                   {doc.quote_version})
-                </strong>
-                <span className="block text-emerald-700 font-semibold">
+                </div>
+                <span className="block font-medium text-zinc-100 tabular-nums">
                   {formatCentsToBrl(doc.total_sale_cents)}
                 </span>
               </div>
-              <div>
-                <span className="text-slate-500 block">
-                  Aprovação & Vigência de Garantia
+
+              <div className="space-y-1">
+                <span className="text-[11px] text-zinc-500 block">
+                  Garantia e Aceite
                 </span>
-                <strong className="text-slate-900">
+                <div className="font-medium text-zinc-100 tabular-nums">
                   {doc.warranty_expires_at
                     ? `Garantia até ${formatDatePtBr(doc.warranty_expires_at)}`
                     : "Aguardando conclusão de campo"}
-                </strong>
-                <span className="block text-slate-500">
-                  IP Aceite: {doc.approved_by_ip ?? "—"} (
+                </div>
+                <span className="block text-zinc-400 tabular-nums">
+                  IP: {doc.approved_by_ip ?? "—"} (
                   {formatDateTimePtBr(doc.approved_at)})
                 </span>
               </div>
             </div>
+          </div>
 
-            {/* Registered Hardware Serial Numbers */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900">
-                  Cofre de Números de Série & Garantias Registradas (
-                  {doc.installed_serials.length})
-                </h2>
-                {doc.cloud_p2p_id && (
-                  <Badge variant="outline" className="font-mono text-xs">
-                    Intelbras Cloud P2P: {doc.cloud_p2p_id}
-                  </Badge>
-                )}
-              </div>
-
-              {doc.installed_serials.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4">
-                  Nenhum número de série registrado até o momento para esta
-                  proposta.
-                </p>
-              ) : (
-                <div className="rounded-lg border border-slate-200 overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-slate-50">
-                        <TableHead>Número de Série (S/N)</TableHead>
-                        <TableHead>Canal / Slot</TableHead>
-                        <TableHead>Equipamento (SKU)</TableHead>
-                        <TableHead>Categoria</TableHead>
-                        <TableHead>Garantia Cliente (12m)</TableHead>
-                        <TableHead>Garantia Fábrica</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {doc.installed_serials.map((sn) => (
-                        <TableRow key={sn.id}>
-                          <TableCell className="font-mono text-xs font-bold text-emerald-800">
-                            {sn.serial_number}
-                          </TableCell>
-                          <TableCell className="font-mono text-xs">
-                            {sn.channel_or_slot_label}
-                          </TableCell>
-                          <TableCell className="text-xs font-medium">
-                            [{sn.sku}] {sn.name_pt_br}
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            <Badge variant="outline" className="text-[10px]">
-                              {CATEGORY_LABELS_PT_BR[sn.category]}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-xs font-semibold">
-                            {formatDatePtBr(sn.client_warranty_until)}
-                          </TableCell>
-                          <TableCell className="text-xs text-slate-600">
-                            {formatDatePtBr(sn.distributor_warranty_until)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+          {/* Registered Hardware Serial Numbers */}
+          <div className="p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-zinc-100">
+                Números de Série e Garantias ({doc.installed_serials.length})
+              </h2>
+              {doc.cloud_p2p_id && (
+                <span className="font-mono text-xs text-zinc-400">
+                  Cloud P2P: {doc.cloud_p2p_id}
+                </span>
               )}
             </div>
-          </CardContent>
-        </Card>
+
+            {doc.installed_serials.length === 0 ? (
+              <p className="text-xs text-zinc-500 py-2">
+                Nenhum número de série registrado até o momento para esta
+                proposta.
+              </p>
+            ) : (
+              <div className="rounded-lg border border-white/[0.06] overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-[#09090B] border-white/[0.06] hover:bg-[#09090B]">
+                      <TableHead className="text-xs text-zinc-400">
+                        Número de Série (S/N)
+                      </TableHead>
+                      <TableHead className="text-xs text-zinc-400">
+                        Canal / Slot
+                      </TableHead>
+                      <TableHead className="text-xs text-zinc-400">
+                        Equipamento (SKU)
+                      </TableHead>
+                      <TableHead className="text-xs text-zinc-400">
+                        Categoria
+                      </TableHead>
+                      <TableHead className="text-xs text-zinc-400">
+                        Garantia Cliente (12m)
+                      </TableHead>
+                      <TableHead className="text-xs text-zinc-400">
+                        Garantia Fábrica
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="divide-y divide-white/[0.06]">
+                    {doc.installed_serials.map((sn) => (
+                      <TableRow
+                        key={sn.id}
+                        className="border-white/[0.06] hover:bg-white/[0.02]"
+                      >
+                        <TableCell className="font-mono text-xs font-medium text-emerald-400">
+                          {sn.serial_number}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-zinc-300">
+                          {sn.channel_or_slot_label}
+                        </TableCell>
+                        <TableCell className="text-xs font-medium text-zinc-100">
+                          [{sn.sku}] {sn.name_pt_br}
+                        </TableCell>
+                        <TableCell className="text-xs text-zinc-400">
+                          {CATEGORY_LABELS_PT_BR[sn.category]}
+                        </TableCell>
+                        <TableCell className="text-xs font-medium text-zinc-100 tabular-nums">
+                          {formatDatePtBr(sn.client_warranty_until)}
+                        </TableCell>
+                        <TableCell className="text-xs text-zinc-500 tabular-nums">
+                          {formatDatePtBr(sn.distributor_warranty_until)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
+        </div>
       </main>
     </div>
   );

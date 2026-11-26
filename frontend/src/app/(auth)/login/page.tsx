@@ -1,370 +1,548 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import {
-  Building2,
-  CheckCircle2,
-  ExternalLink,
-  HardHat,
-  KeyRound,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/lib/auth-context";
+import {
+  formatCpfCnpj,
+  isValidCpfOrCnpj,
+  sanitizeSlugInput,
+} from "@/lib/input-masks";
+import type { UserRole } from "@/types/api";
 
 const loginSchema = z.object({
-  email: z.string().email("Informe um e-mail corporativo válido."),
-  password: z.string().min(1, "Informe sua senha de acesso."),
-  organization_slug: z.string().optional(),
+  email: z
+    .string()
+    .trim()
+    .email("Informe um e-mail válido.")
+    .max(254, "E-mail muito longo."),
+  password: z
+    .string()
+    .min(1, "Informe sua senha.")
+    .max(128, "Máximo de 128 caracteres."),
+  organization_slug: z.string().max(80).optional(),
 });
 
+const registerSchema = z
+  .object({
+    organization_name: z
+      .string()
+      .trim()
+      .min(2, "Informe o nome da empresa.")
+      .max(160, "Máximo de 160 caracteres."),
+    organization_slug: z
+      .string()
+      .trim()
+      .min(3, "Mínimo de 3 caracteres.")
+      .max(80, "Máximo de 80 caracteres.")
+      .regex(
+        /^[a-z0-9][a-z0-9-]{2,79}$/,
+        "Use apenas letras minúsculas, números e hífen."
+      ),
+    document_cnpj: z
+      .string()
+      .refine(
+        isValidCpfOrCnpj,
+        "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido."
+      ),
+    owner_full_name: z
+      .string()
+      .trim()
+      .min(2, "Informe seu nome completo.")
+      .max(160, "Máximo de 160 caracteres."),
+    owner_email: z
+      .string()
+      .trim()
+      .email("Informe um e-mail válido.")
+      .max(254, "E-mail muito longo."),
+    owner_password: z
+      .string()
+      .min(10, "A senha deve ter pelo menos 10 caracteres.")
+      .max(128, "Máximo de 128 caracteres."),
+    confirm_password: z.string().min(1, "Confirme sua senha."),
+  })
+  .refine((data) => data.owner_password === data.confirm_password, {
+    message: "As senhas não coincidem.",
+    path: ["confirm_password"],
+  });
+
 type LoginFormValues = z.infer<typeof loginSchema>;
+type RegisterFormValues = z.infer<typeof registerSchema>;
+
+function toSlug(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+const DEMO_OPTIONS: readonly {
+  readonly persona: UserRole;
+  readonly label: string;
+  readonly hint: string;
+}[] = [
+  {
+    persona: "OWNER",
+    label: "Proprietário",
+    hint: "Dimensionamento, orçamentos, estoque e margens",
+  },
+  {
+    persona: "TECHNICIAN",
+    label: "Técnico de campo",
+    hint: "Ordens de serviço, checklist e números de série",
+  },
+  {
+    persona: "PUBLIC_CLIENT",
+    label: "Proposta pública",
+    hint: "Visualização e aprovação pelo cliente final",
+  },
+];
+
+const INPUT_CLASS =
+  "h-10 bg-[#09090B] border-white/[0.1] text-sm text-zinc-100 placeholder:text-zinc-600 focus-visible:border-zinc-400 focus-visible:ring-0";
 
 export default function LoginPage(): React.JSX.Element {
   const {
     loginWithCredentials,
+    registerTenant,
     loginWithDemoPersona,
     resetDemoData,
     isSwitchingDemo,
   } = useAuth();
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<LoginFormValues>({
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [showOrgSlug, setShowOrgSlug] = useState<boolean>(false);
+  const [slugEditedManually, setSlugEditedManually] = useState<boolean>(false);
+
+  const loginForm = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "carlos.mendes@bravoseguranca.com.br",
-      password: "BravoDemo@2026",
-      organization_slug: "bravo-seguranca-demo",
+      email: "",
+      password: "",
+      organization_slug: "",
     },
   });
 
-  const onSubmit = async (values: LoginFormValues): Promise<void> => {
+  const registerForm = useForm<RegisterFormValues>({
+    resolver: zodResolver(registerSchema),
+    defaultValues: {
+      organization_name: "",
+      organization_slug: "",
+      document_cnpj: "",
+      owner_full_name: "",
+      owner_email: "",
+      owner_password: "",
+      confirm_password: "",
+    },
+  });
+
+  const onLoginSubmit = async (values: LoginFormValues): Promise<void> => {
     await loginWithCredentials({
       email: values.email,
       password: values.password,
-      organization_slug: values.organization_slug || null,
+      organization_slug: values.organization_slug?.trim() || null,
     });
   };
 
+  const onRegisterSubmit = async (
+    values: RegisterFormValues
+  ): Promise<void> => {
+    await registerTenant({
+      organization_name: values.organization_name.trim(),
+      organization_slug: values.organization_slug.trim().toLowerCase(),
+      document_cnpj: values.document_cnpj.trim(),
+      owner_full_name: values.owner_full_name.trim(),
+      owner_email: values.owner_email.trim(),
+      owner_password: values.owner_password,
+    });
+  };
+
+  const orgNameField = registerForm.register("organization_name");
+  const orgSlugField = registerForm.register("organization_slug");
+  const documentCnpjField = registerForm.register("document_cnpj");
+  const loginSlugField = loginForm.register("organization_slug");
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-slate-100 flex flex-col justify-between p-4 sm:p-8">
-      {/* Header */}
-      <header className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-4 py-2">
-        <div className="flex items-center gap-3">
-          <div className="size-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
-            <ShieldCheck className="size-6" />
+    <div className="min-h-screen bg-[#09090B] text-zinc-100 flex flex-col justify-between px-4 py-10 sm:py-14">
+      <div className="w-full max-w-[420px] mx-auto my-auto">
+        {/* Brand Header */}
+        <header className="mb-8 space-y-1.5">
+          <div className="text-xl font-semibold tracking-tight text-zinc-50">
+            Bravo
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-lg font-bold tracking-tight text-white">
-                BRAVO ERP
-              </span>
-              <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-400/30 text-xs">
-                CFTV & Segurança Eletrônica
-              </Badge>
-            </div>
-            <p className="text-xs text-slate-400">
-              Engenharia Intelbras Multi-HD MHDX • IP NVD • WD Purple • Cofre de
-              Garantias
-            </p>
-          </div>
-        </div>
+          <p className="text-sm text-zinc-400">
+            Gestão técnica e comercial para operações de segurança eletrônica.
+          </p>
+        </header>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isSwitchingDemo}
-          onClick={() => void resetDemoData()}
-          className="border-slate-700 bg-slate-900/80 text-slate-200 hover:bg-slate-800 hover:text-white"
-        >
-          <RefreshCw
-            className={`size-3.5 mr-1.5 ${isSwitchingDemo ? "animate-spin" : ""}`}
-          />
-          Restaurar Dados da Demo
-        </Button>
-      </header>
-
-      {/* Main Content */}
-      <main className="max-w-6xl w-full mx-auto my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: 1-Click Recruiter Demo Mode */}
-        <div className="lg:col-span-7 space-y-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 text-xs font-medium text-emerald-300">
-              <Sparkles className="size-3.5" />
-              Modo Demonstração Instantânea (1-Click Recruiter Demo)
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Experimente o fluxo completo sem digitar senhas
-            </h1>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Selecione qualquer uma das 3 personas abaixo para inspecionar a
-              arquitetura Multi-Tenant, o motor de dimensionamento técnico CFTV,
-              a reserva pessimista de estoque (<code className="text-emerald-300">SELECT ... FOR UPDATE</code>) e a
-              segregação de custos/margens por perfil (RBAC).
-            </p>
+        {/* Auth Card */}
+        <section className="rounded-2xl border border-white/[0.08] bg-[#111113] p-6 sm:p-7">
+          {/* Segmented Switch */}
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#09090B] p-1 border border-white/[0.06] mb-6">
+            <button
+              type="button"
+              onClick={() => setMode("login")}
+              className={`h-8 rounded-md text-xs font-medium transition-colors ${
+                mode === "login"
+                  ? "bg-zinc-800 text-zinc-50"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              Entrar
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("register")}
+              className={`h-8 rounded-md text-xs font-medium transition-colors ${
+                mode === "register"
+                  ? "bg-zinc-800 text-zinc-50"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              Criar conta
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-4">
-            {/* Persona 1: Demo Owner */}
-            <Card className="bg-slate-900/90 border-emerald-500/40 text-slate-100 shadow-xl">
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="size-9 rounded-lg bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
-                      <Building2 className="size-5" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base text-white">
-                        1. Demo Proprietário / Gestor (Owner)
-                      </CardTitle>
-                      <CardDescription className="text-xs text-slate-400">
-                        Carlos Eduardo Mendes • Bravo Segurança Eletrônica Ltda
-                      </CardDescription>
-                    </div>
-                  </div>
-                  <Badge className="bg-emerald-500 text-slate-950 font-semibold">
-                    Acesso Total + Margens
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <ul className="text-xs text-slate-300 space-y-1">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="size-3.5 text-emerald-400 shrink-0" />
-                    Visualiza preço de custo (<code className="text-emerald-300">cost_price_cents</code>), lucro bruto e margem percentual.
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="size-3.5 text-emerald-400 shrink-0" />
-                    Calculadora de Dimensionamento CFTV (MHDX híbrido, HDs WD Purple, queda de tensão) e Radar de 11 Meses.
-                  </li>
-                </ul>
-                <Button
-                  type="button"
-                  disabled={isSwitchingDemo}
-                  onClick={() => void loginWithDemoPersona("OWNER")}
-                  className="w-full h-10 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold"
-                >
-                  <Building2 className="size-4 mr-2" />
-                  Entrar como Proprietário (Demo Owner)
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Persona 2: Demo Technician */}
-            <Card className="bg-slate-900/90 border-sky-500/40 text-slate-100 shadow-xl">
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="size-9 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300">
-                      <HardHat className="size-5" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base text-white">
-                        2. Demo Técnico de Campo (Field Technician)
-                      </CardTitle>
-                      <CardDescription className="text-xs text-slate-400">
-                        Rafael Oliveira Silva (Instalador) • Custos e margens ocultados no backend
-                      </CardDescription>
-                    </div>
-                  </div>
-                  <Badge className="bg-sky-500/20 text-sky-300 border-sky-400/30">
-                    Mobile-First O.S.
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <ul className="text-xs text-slate-300 space-y-1">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="size-3.5 text-sky-400 shrink-0" />
-                    Execução de Ordem de Serviço em campo: checklist interativo, upload de fotos e Intelbras Cloud P2P.
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="size-3.5 text-sky-400 shrink-0" />
-                    Cofre de Números de Série (Serial Vault) exigindo registro de DVR, HD e câmeras antes de concluir a O.S.
-                  </li>
-                </ul>
-                <Button
-                  type="button"
-                  disabled={isSwitchingDemo}
-                  onClick={() => void loginWithDemoPersona("TECHNICIAN")}
-                  className="w-full h-10 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold"
-                >
-                  <HardHat className="size-4 mr-2" />
-                  Entrar como Técnico de Campo (Demo Technician)
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Persona 3: Demo Public Proposal */}
-            <Card className="bg-slate-900/90 border-amber-500/40 text-slate-100 shadow-xl">
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="size-9 rounded-lg bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300">
-                      <ExternalLink className="size-5" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base text-white">
-                        3. Demo Proposta Pública do Cliente (Public Proposal)
-                      </CardTitle>
-                      <CardDescription className="text-xs text-slate-400">
-                        Condomínio Residencial Jardim das Acácias • Link Público sem Login
-                      </CardDescription>
-                    </div>
-                  </div>
-                  <Badge className="bg-amber-500/20 text-amber-300 border-amber-400/30">
-                    Aprovação em 1 Clique
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <ul className="text-xs text-slate-300 space-y-1">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="size-3.5 text-amber-400 shrink-0" />
-                    Teste a aprovação comercial em 1 clique com trava pessimista de estoque (<code className="text-amber-300">SELECT ... FOR UPDATE</code>).
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="size-3.5 text-amber-400 shrink-0" />
-                    Geração assíncrona de PDF via Transactional Outbox + WeasyPrint e verificação criptográfica SHA-256.
-                  </li>
-                </ul>
-                <Button
-                  type="button"
-                  disabled={isSwitchingDemo}
-                  onClick={() => void loginWithDemoPersona("PUBLIC_CLIENT")}
-                  className="w-full h-10 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold"
-                >
-                  <ExternalLink className="size-4 mr-2" />
-                  Abrir Proposta Pública do Cliente (Demo Public Proposal)
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-
-        {/* Right Column: Standard Credentials Login */}
-        <div className="lg:col-span-5">
-          <Card className="bg-white text-slate-900 border-slate-200 shadow-2xl">
-            <CardHeader>
-              <div className="flex items-center gap-2 text-emerald-700 text-xs font-semibold uppercase tracking-wider">
-                <KeyRound className="size-4" />
-                Acesso Corporativo Padrão
+          {mode === "login" ? (
+            <form
+              noValidate
+              onSubmit={(e) => void loginForm.handleSubmit(onLoginSubmit)(e)}
+              className="space-y-4"
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="email" className="text-xs text-zinc-300">
+                  E-mail
+                </Label>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  maxLength={254}
+                  placeholder="voce@empresa.com.br"
+                  className={INPUT_CLASS}
+                  {...loginForm.register("email")}
+                />
+                {loginForm.formState.errors.email && (
+                  <p className="text-xs text-red-400">
+                    {loginForm.formState.errors.email.message}
+                  </p>
+                )}
               </div>
-              <CardTitle className="text-xl font-bold text-slate-900">
-                Entrar com Credenciais
-              </CardTitle>
-              <CardDescription className="text-slate-600">
-                Autenticação Argon2id + JWT com isolamento Multi-Tenant por organização.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form
-                onSubmit={(e) => void handleSubmit(onSubmit)(e)}
-                className="space-y-4"
-              >
-                <div className="space-y-1.5">
-                  <Label htmlFor="email">E-mail Corporativo</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="nome@empresa.com.br"
-                    {...register("email")}
-                  />
-                  {errors.email && (
-                    <p className="text-xs text-red-600">{errors.email.message}</p>
-                  )}
-                </div>
 
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password" className="text-xs text-zinc-300">
+                    Senha
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={() => setShowOrgSlug((prev) => !prev)}
+                    className="text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
+                  >
+                    {showOrgSlug ? "Ocultar organização" : "Informar organização"}
+                  </button>
+                </div>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  maxLength={128}
+                  placeholder="••••••••••••"
+                  className={INPUT_CLASS}
+                  {...loginForm.register("password")}
+                />
+                {loginForm.formState.errors.password && (
+                  <p className="text-xs text-red-400">
+                    {loginForm.formState.errors.password.message}
+                  </p>
+                )}
+              </div>
+
+              {showOrgSlug && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="password">Senha</Label>
+                  <Label
+                    htmlFor="organization_slug"
+                    className="text-xs text-zinc-300"
+                  >
+                    Identificador da empresa
+                  </Label>
                   <Input
-                    id="password"
-                    type="password"
-                    placeholder="••••••••••••"
-                    {...register("password")}
+                    id="organization_slug"
+                    type="text"
+                    maxLength={80}
+                    placeholder="minha-empresa"
+                    className={INPUT_CLASS}
+                    {...loginSlugField}
+                    onChange={(e) => {
+                      const cleaned = sanitizeSlugInput(e.target.value);
+                      loginForm.setValue("organization_slug", cleaned, {
+                        shouldValidate: loginForm.formState.isSubmitted,
+                      });
+                    }}
                   />
-                  {errors.password && (
-                    <p className="text-xs text-red-600">
-                      {errors.password.message}
+                </div>
+              )}
+
+              <Button
+                type="submit"
+                disabled={loginForm.formState.isSubmitting || isSwitchingDemo}
+                className="w-full h-10 mt-2 bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-sm"
+              >
+                {loginForm.formState.isSubmitting ? "Entrando..." : "Entrar"}
+              </Button>
+            </form>
+          ) : (
+            <form
+              noValidate
+              onSubmit={(e) =>
+                void registerForm.handleSubmit(onRegisterSubmit)(e)
+              }
+              className="space-y-3.5"
+            >
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="organization_name"
+                  className="text-xs text-zinc-300"
+                >
+                  Nome da empresa
+                </Label>
+                <Input
+                  id="organization_name"
+                  type="text"
+                  maxLength={160}
+                  placeholder="Alpha Segurança Eletrônica Ltda"
+                  className={INPUT_CLASS}
+                  {...orgNameField}
+                  onChange={(e) => {
+                    void orgNameField.onChange(e);
+                    if (!slugEditedManually) {
+                      registerForm.setValue(
+                        "organization_slug",
+                        toSlug(e.target.value),
+                        { shouldValidate: false }
+                      );
+                    }
+                  }}
+                />
+                {registerForm.formState.errors.organization_name && (
+                  <p className="text-xs text-red-400">
+                    {registerForm.formState.errors.organization_name.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="reg_slug"
+                    className="text-xs text-zinc-300"
+                  >
+                    Identificador
+                  </Label>
+                  <Input
+                    id="reg_slug"
+                    type="text"
+                    maxLength={80}
+                    placeholder="alpha-seguranca"
+                    className={INPUT_CLASS}
+                    {...orgSlugField}
+                    onChange={(e) => {
+                      setSlugEditedManually(true);
+                      const cleaned = sanitizeSlugInput(e.target.value);
+                      registerForm.setValue("organization_slug", cleaned, {
+                        shouldValidate: registerForm.formState.isSubmitted,
+                      });
+                    }}
+                  />
+                  {registerForm.formState.errors.organization_slug && (
+                    <p className="text-xs text-red-400">
+                      {registerForm.formState.errors.organization_slug.message}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="organization_slug">
-                    Slug da Organização (Opcional)
+                  <Label
+                    htmlFor="document_cnpj"
+                    className="text-xs text-zinc-300"
+                  >
+                    CPF ou CNPJ
                   </Label>
                   <Input
-                    id="organization_slug"
+                    id="document_cnpj"
                     type="text"
-                    placeholder="bravo-seguranca-demo"
-                    {...register("organization_slug")}
+                    inputMode="numeric"
+                    maxLength={18}
+                    placeholder="000.000.000-00 ou 00.000.000/0001-00"
+                    className={INPUT_CLASS}
+                    {...documentCnpjField}
+                    onChange={(e) => {
+                      const formatted = formatCpfCnpj(e.target.value);
+                      registerForm.setValue("document_cnpj", formatted, {
+                        shouldValidate: registerForm.formState.isSubmitted,
+                      });
+                    }}
                   />
+                  {registerForm.formState.errors.document_cnpj && (
+                    <p className="text-xs text-red-400">
+                      {registerForm.formState.errors.document_cnpj.message}
+                    </p>
+                  )}
                 </div>
+              </div>
 
-                <Button
-                  type="submit"
-                  disabled={isSubmitting || isSwitchingDemo}
-                  className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white font-semibold"
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="owner_full_name"
+                  className="text-xs text-zinc-300"
                 >
-                  {isSubmitting ? "Autenticando..." : "Acessar Plataforma"}
-                </Button>
+                  Seu nome
+                </Label>
+                <Input
+                  id="owner_full_name"
+                  type="text"
+                  maxLength={160}
+                  placeholder="Nome completo"
+                  className={INPUT_CLASS}
+                  {...registerForm.register("owner_full_name")}
+                />
+                {registerForm.formState.errors.owner_full_name && (
+                  <p className="text-xs text-red-400">
+                    {registerForm.formState.errors.owner_full_name.message}
+                  </p>
+                )}
+              </div>
 
-                <Separator className="my-3" />
+              <div className="space-y-1.5">
+                <Label htmlFor="owner_email" className="text-xs text-zinc-300">
+                  E-mail
+                </Label>
+                <Input
+                  id="owner_email"
+                  type="email"
+                  autoComplete="email"
+                  maxLength={254}
+                  placeholder="voce@empresa.com.br"
+                  className={INPUT_CLASS}
+                  {...registerForm.register("owner_email")}
+                />
+                {registerForm.formState.errors.owner_email && (
+                  <p className="text-xs text-red-400">
+                    {registerForm.formState.errors.owner_email.message}
+                  </p>
+                )}
+              </div>
 
-                <div className="rounded-lg bg-slate-50 p-3 border border-slate-200 text-xs text-slate-600 space-y-1">
-                  <p className="font-semibold text-slate-800">
-                    Credenciais pré-preenchidas (Seed Demo):
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="owner_password"
+                  className="text-xs text-zinc-300"
+                >
+                  Senha
+                </Label>
+                <Input
+                  id="owner_password"
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={128}
+                  placeholder="Mínimo de 10 caracteres"
+                  className={INPUT_CLASS}
+                  {...registerForm.register("owner_password")}
+                />
+                {registerForm.formState.errors.owner_password && (
+                  <p className="text-xs text-red-400">
+                    {registerForm.formState.errors.owner_password.message}
                   </p>
-                  <p>
-                    <strong>Owner:</strong>{" "}
-                    <code>carlos.mendes@bravoseguranca.com.br</code>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="confirm_password"
+                  className="text-xs text-zinc-300"
+                >
+                  Confirmar senha
+                </Label>
+                <Input
+                  id="confirm_password"
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={128}
+                  placeholder="Repita sua senha"
+                  className={INPUT_CLASS}
+                  {...registerForm.register("confirm_password")}
+                />
+                {registerForm.formState.errors.confirm_password && (
+                  <p className="text-xs text-red-400">
+                    {registerForm.formState.errors.confirm_password.message}
                   </p>
-                  <p>
-                    <strong>Técnico:</strong>{" "}
-                    <code>rafael.silva@bravoseguranca.com.br</code>
-                  </p>
-                  <p>
-                    <strong>Senha:</strong> <code>BravoDemo@2026</code>
-                  </p>
-                  <p>
-                    <strong>Slug Org:</strong> <code>bravo-seguranca-demo</code>
-                  </p>
+                )}
+              </div>
+
+              <Button
+                type="submit"
+                disabled={
+                  registerForm.formState.isSubmitting || isSwitchingDemo
+                }
+                className="w-full h-10 mt-2 bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-sm"
+              >
+                {registerForm.formState.isSubmitting
+                  ? "Criando conta..."
+                  : "Criar conta"}
+              </Button>
+            </form>
+          )}
+        </section>
+
+        {/* Quiet Demo Access */}
+        <section className="mt-8 space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-medium text-zinc-500">
+              Acesso de demonstração
+            </span>
+            <button
+              type="button"
+              disabled={isSwitchingDemo}
+              onClick={() => void resetDemoData()}
+              className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors disabled:opacity-50"
+            >
+              <RotateCcw
+                className={`size-3 ${isSwitchingDemo ? "animate-spin" : ""}`}
+              />
+              Restaurar dados
+            </button>
+          </div>
+
+          <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-[#111113]/60 overflow-hidden">
+            {DEMO_OPTIONS.map((option) => (
+              <button
+                key={option.persona}
+                type="button"
+                disabled={isSwitchingDemo}
+                onClick={() => void loginWithDemoPersona(option.persona)}
+                className="group w-full flex items-center justify-between px-4 py-3 text-left hover:bg-white/[0.03] transition-colors disabled:opacity-50"
+              >
+                <div>
+                  <div className="text-sm font-medium text-zinc-200 group-hover:text-white transition-colors">
+                    {option.label}
+                  </div>
+                  <div className="text-xs text-zinc-500">{option.hint}</div>
                 </div>
-              </form>
-            </CardContent>
-          </Card>
-        </div>
-      </main>
-
-      {/* Footer */}
-      <footer className="max-w-6xl w-full mx-auto text-center sm:text-left flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-4">
-        <span>
-          Bravo ERP v1.0 • FastAPI + SQLAlchemy 2.0 Async + Taskiq + Next.js App
-          Router
-        </span>
-        <span>Contratos de Erro RFC 7807 Problem+JSON & Trace Correlation-ID</span>
-      </footer>
+                <ArrowRight className="size-4 text-zinc-600 group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

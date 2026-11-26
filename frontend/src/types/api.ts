@@ -91,7 +91,18 @@ export interface OrganizationResponse {
   readonly slug: string;
   readonly document_cnpj: string;
   readonly is_demo: boolean;
+  readonly max_users?: number;
+  readonly max_storage_bytes?: number;
   readonly created_at: string;
+}
+
+export interface TenantRegisterRequest {
+  readonly organization_name: string;
+  readonly organization_slug: string;
+  readonly document_cnpj: string;
+  readonly owner_full_name: string;
+  readonly owner_email: string;
+  readonly owner_password: string;
 }
 
 export interface UserResponse {

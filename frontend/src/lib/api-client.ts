@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { formatProblemForUser } from "@/lib/error-messages";
 import type {
   AuthMeResponse,
   AuthTokenResponse,
@@ -27,6 +28,7 @@ import type {
   QuoteStatus,
   SizingCalculateRequest,
   SizingCalculateResponse,
+  TenantRegisterRequest,
   WorkOrderChecklistUpdateRequest,
   WorkOrderCompleteRequest,
   WorkOrderPhotoJsonUploadRequest,
@@ -154,48 +156,35 @@ function parseProblemDetails(
 }
 
 /**
- * Display a rich PT-BR toast notification formatted from an RFC 7807 `ApiProblemError`.
+ * Display a friendly PT-BR toast notification formatted from an RFC 7807 `ApiProblemError`.
  */
 export function toastProblemError(
   error: unknown,
-  fallbackTitle = "Falha na operação"
+  fallbackTitle = "Não foi possível concluir a operação"
 ): void {
   if (error instanceof ApiProblemError) {
     const { problem } = error;
-    const extraLines: string[] = [];
-    if (problem.errors && problem.errors.length > 0) {
-      for (const errItem of problem.errors.slice(0, 3)) {
-        if (
-          errItem.sku &&
-          errItem.available_quantity !== undefined &&
-          errItem.requested_quantity !== undefined
-        ) {
-          extraLines.push(
-            `SKU ${errItem.sku}: disponível ${errItem.available_quantity} un. (solicitado ${errItem.requested_quantity} un.)`
-          );
-        } else if (errItem.field && errItem.message) {
-          extraLines.push(`${errItem.field}: ${errItem.message}`);
-        } else if (errItem.reason) {
-          extraLines.push(errItem.reason);
-        }
-      }
-    }
-    const descriptionParts = [
-      problem.detail,
-      ...extraLines,
-      `Trace ID: ${problem.correlation_id}`,
-    ];
-    toast.error(`${problem.title} (HTTP ${problem.status})`, {
-      description: descriptionParts.join(" | "),
-      duration: 6000,
+    console.warn("[API Problem]", {
+      status: problem.status,
+      title: problem.title,
+      detail: problem.detail,
+      correlationId: problem.correlation_id,
+    });
+    const friendly = formatProblemForUser(problem, fallbackTitle);
+    const description = [friendly.description, ...friendly.items.slice(0, 3)]
+      .filter(Boolean)
+      .join(" ");
+    toast.error(friendly.title, {
+      description,
+      duration: 5000,
     });
     return;
   }
 
   const message =
-    error instanceof Error
+    error instanceof Error && /[áéíóúãõçêôâà]/i.test(error.message)
       ? error.message
-      : "Erro de conexão com o servidor. Verifique se o backend está ativo.";
+      : "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.";
   toast.error(fallbackTitle, {
     description: message,
   });
@@ -309,6 +298,13 @@ export async function apiRequest<TResponse>(
 export const authApi = {
   login: (payload: LoginRequest): Promise<AuthTokenResponse> =>
     apiRequest<AuthTokenResponse>("/auth/login", {
+      method: "POST",
+      body: payload,
+      skipAuth: true,
+    }),
+
+  register: (payload: TenantRegisterRequest): Promise<AuthTokenResponse> =>
+    apiRequest<AuthTokenResponse>("/auth/register", {
       method: "POST",
       body: payload,
       skipAuth: true,

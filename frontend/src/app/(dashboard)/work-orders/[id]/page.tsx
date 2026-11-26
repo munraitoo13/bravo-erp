@@ -13,21 +13,12 @@ import {
   Play,
   QrCode,
   ScanBarcode,
-  ShieldCheck,
-  Sparkles,
   Upload,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SimpleSelect } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -127,7 +118,7 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
     mutationFn: () => workOrdersApi.start(workOrderId, fieldNotes || undefined),
     onSuccess: async () => {
       await invalidateWo();
-      toast.success("Ordem de Serviço iniciada em campo (IN_FIELD)!");
+      toast.success("Ordem de Serviço iniciada em campo!");
     },
     onError: (err) => toastProblemError(err, "Erro ao iniciar O.S."),
   });
@@ -145,7 +136,7 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
     }) => workOrdersApi.updateChecklist(workOrderId, payload),
     onSuccess: async () => {
       await invalidateWo();
-      toast.success("Checklist / metadados de campo atualizados!");
+      toast.success("Checklist e dados de campo atualizados!");
     },
     onError: (err) => toastProblemError(err, "Erro ao atualizar checklist"),
   });
@@ -158,7 +149,7 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
       }),
     onSuccess: async (updated) => {
       await invalidateWo();
-      toast.success("Foto de instalação enviada ao MinIO S3!", {
+      toast.success("Foto de instalação enviada!", {
         description: `Total de fotos anexadas: ${updated.installation_photos_keys.length}`,
       });
     },
@@ -170,7 +161,7 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
       workOrdersApi.uploadPhotoFile(workOrderId, file),
     onSuccess: async (updated) => {
       await invalidateWo();
-      toast.success("Arquivo de foto enviado ao MinIO S3!", {
+      toast.success("Arquivo de foto enviado!", {
         description: `Total de fotos anexadas: ${updated.installation_photos_keys.length}`,
       });
     },
@@ -188,8 +179,8 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
       setSerialNumberInput("");
       setChannelLabelDraft(null);
       await invalidateWo();
-      toast.success(`S/N ${created.serial_number} registrado no Cofre!`, {
-        description: `${created.name_pt_br} • Garantia cliente até ${formatDatePtBr(created.client_warranty_until)}`,
+      toast.success(`S/N ${created.serial_number} registrado!`, {
+        description: `${created.name_pt_br} · Garantia cliente até ${formatDatePtBr(created.client_warranty_until)}`,
       });
     },
     onError: (err) =>
@@ -208,22 +199,22 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
       toast.success(
         "Ordem de Serviço Concluída & Garantia de 12 Meses Ativada!",
         {
-          description: `Estoque baixado e certificado PDF enfileirado no Outbox. Garantia até ${formatDatePtBr(completed.warranty_expires_at)}.`,
+          description: `Estoque baixado e certificado PDF gerado. Garantia até ${formatDatePtBr(completed.warranty_expires_at)}.`,
         }
       );
     },
     onError: (err) =>
       toastProblemError(
         err,
-        "Guardas de Conclusão Pendentes (Checklist, Foto ou S/N)"
+        "Requisitos de conclusão pendentes (Checklist, Foto ou S/N)"
       ),
   });
 
   if (woQuery.isLoading || !woQuery.data) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-12 w-72" />
-        <Skeleton className="h-96 w-full" />
+      <div className="space-y-4 max-w-5xl mx-auto">
+        <Skeleton className="h-12 w-72 rounded-xl bg-zinc-900" />
+        <Skeleton className="h-96 w-full rounded-xl bg-zinc-900" />
       </div>
     );
   }
@@ -241,6 +232,19 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
   const allSerialsSatisfied = wo.required_serials_summary.every(
     (r) => r.is_satisfied
   );
+
+  const statusDot =
+    wo.status === "COMPLETED"
+      ? "bg-emerald-400"
+      : wo.status === "IN_FIELD"
+        ? "bg-sky-400"
+        : "bg-amber-400";
+  const statusText =
+    wo.status === "COMPLETED"
+      ? "text-emerald-400"
+      : wo.status === "IN_FIELD"
+        ? "text-sky-400"
+        : "text-amber-400";
 
   const handleSimulateBarcodeScan = (): void => {
     const unsatisfied = wo.required_serials_summary.find(
@@ -268,136 +272,147 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link href="/work-orders">
-            <Button variant="ghost" size="sm" className="gap-1">
-              <ArrowLeft className="size-4" />
-              O.S.
-            </Button>
-          </Link>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">
+      <div className="space-y-4">
+        <Link
+          href="/work-orders"
+          className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
+        >
+          <ArrowLeft className="size-3.5" />
+          <span>Ordens de Serviço</span>
+        </Link>
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
                 O.S. — {wo.customer.name}
               </h1>
-              <Badge
-                variant="outline"
-                className={
-                  isCompleted
-                    ? "bg-emerald-50 text-emerald-800 border-emerald-200 font-bold"
-                    : "bg-sky-50 text-sky-800 border-sky-200 font-bold"
-                }
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusText}`}
               >
+                <span className={`size-1.5 rounded-full ${statusDot}`} />
                 {WORK_ORDER_STATUS_LABELS_PT_BR[wo.status]}
-              </Badge>
+              </span>
             </div>
-            <p className="text-xs text-slate-500">
-              WhatsApp Cliente: {wo.customer.phone_whatsapp} • Técnico:{" "}
-              {wo.assigned_technician_name ?? "Carlos Eduardo (Campo)"}
+            <p className="text-xs text-zinc-500">
+              WhatsApp: {wo.customer.phone_whatsapp} · Técnico:{" "}
+              {wo.assigned_technician_name ?? "Equipe Técnica Bravo"}
             </p>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(wo.status === "PENDING" || wo.status === "SCHEDULED") && (
-            <Button
-              size="sm"
-              disabled={startMutation.isPending}
-              onClick={() => startMutation.mutate()}
-              className="bg-sky-600 hover:bg-sky-700 text-white gap-1.5"
-            >
-              <Play className="size-4" />
-              Iniciar Execução em Campo (IN_FIELD)
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {(wo.status === "PENDING" || wo.status === "SCHEDULED") && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={startMutation.isPending}
+                onClick={() => startMutation.mutate()}
+                className="border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-zinc-900 hover:text-white gap-1.5"
+              >
+                <Play className="size-3.5" />
+                Iniciar Execução em Campo
+              </Button>
+            )}
 
-          {!isCompleted && (
-            <Button
-              size="sm"
-              disabled={completeMutation.isPending}
-              onClick={() => completeMutation.mutate()}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5"
-            >
-              <CheckCircle2 className="size-4" />
-              {completeMutation.isPending
-                ? "Finalizando O.S...."
-                : "Concluir Ordem de Serviço"}
-            </Button>
-          )}
+            {!isCompleted && (
+              <Button
+                size="sm"
+                disabled={completeMutation.isPending}
+                onClick={() => {
+                  if (
+                    !allChecklistDone ||
+                    !hasPhoto ||
+                    !allSerialsSatisfied
+                  ) {
+                    const missing: string[] = [];
+                    if (!allChecklistDone) missing.push("etapas do checklist");
+                    if (!hasPhoto) missing.push("ao menos 1 foto da instalação");
+                    if (!allSerialsSatisfied) {
+                      missing.push("registro de todos os números de série");
+                    }
+                    toast.warning("Ainda há pendências para concluir a O.S.", {
+                      description: `Complete: ${missing.join(", ")}.`,
+                    });
+                    return;
+                  }
+                  completeMutation.mutate();
+                }}
+                className="bg-zinc-100 hover:bg-white text-zinc-950 font-medium gap-1.5"
+              >
+                <CheckCircle2 className="size-3.5" />
+                {completeMutation.isPending
+                  ? "Finalizando O.S..."
+                  : "Concluir Ordem de Serviço"}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* 3 Completion Guards Status Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div
-          className={`rounded-xl border p-3.5 flex items-center justify-between ${
-            allChecklistDone
-              ? "bg-emerald-50/70 border-emerald-300 text-emerald-900"
-              : "bg-amber-50/70 border-amber-300 text-amber-900"
-          }`}
-        >
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-4 flex items-center justify-between gap-3">
           <div>
-            <span className="text-[11px] uppercase font-semibold block">
-              Guarda 1: Checklist Técnico
+            <span className="text-[11px] uppercase tracking-wider text-zinc-500 block">
+              Checklist Técnico
             </span>
-            <strong className="text-sm">
+            <span className="text-sm font-medium text-zinc-100 tabular-nums mt-0.5 block">
               {checkedStepsCount} de {wo.checklist_json.length} concluídos
-            </strong>
+            </span>
           </div>
-          <ClipboardCheck className="size-5" />
+          <ClipboardCheck
+            className={`size-4 shrink-0 ${
+              allChecklistDone ? "text-emerald-400" : "text-amber-400"
+            }`}
+          />
         </div>
 
-        <div
-          className={`rounded-xl border p-3.5 flex items-center justify-between ${
-            hasPhoto
-              ? "bg-emerald-50/70 border-emerald-300 text-emerald-900"
-              : "bg-amber-50/70 border-amber-300 text-amber-900"
-          }`}
-        >
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-4 flex items-center justify-between gap-3">
           <div>
-            <span className="text-[11px] uppercase font-semibold block">
-              Guarda 2: Evidência Fotográfica
+            <span className="text-[11px] uppercase tracking-wider text-zinc-500 block">
+              Evidência Fotográfica
             </span>
-            <strong className="text-sm">
-              {wo.installation_photos_keys.length} foto(s) no MinIO (mín. 1)
-            </strong>
+            <span className="text-sm font-medium text-zinc-100 tabular-nums mt-0.5 block">
+              {wo.installation_photos_keys.length} foto(s) (mín. 1)
+            </span>
           </div>
-          <Camera className="size-5" />
+          <Camera
+            className={`size-4 shrink-0 ${
+              hasPhoto ? "text-emerald-400" : "text-amber-400"
+            }`}
+          />
         </div>
 
-        <div
-          className={`rounded-xl border p-3.5 flex items-center justify-between ${
-            allSerialsSatisfied
-              ? "bg-emerald-50/70 border-emerald-300 text-emerald-900"
-              : "bg-amber-50/70 border-amber-300 text-amber-900"
-          }`}
-        >
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-4 flex items-center justify-between gap-3">
           <div>
-            <span className="text-[11px] uppercase font-semibold block">
-              Guarda 3: Cofre de Números de Série
+            <span className="text-[11px] uppercase tracking-wider text-zinc-500 block">
+              Números de Série
             </span>
-            <strong className="text-sm">
+            <span className="text-sm font-medium text-zinc-100 mt-0.5 block">
               {allSerialsSatisfied
-                ? "100% dos hardwares registrados"
-                : "Hardwares pendentes de S/N"}
-            </strong>
+                ? "100% registrados"
+                : "Hardwares pendentes"}
+            </span>
           </div>
-          <QrCode className="size-5" />
+          <QrCode
+            className={`size-4 shrink-0 ${
+              allSerialsSatisfied ? "text-emerald-400" : "text-amber-400"
+            }`}
+          />
         </div>
       </div>
 
       {/* Section 1: Interactive Field Checklist */}
-      <Card>
-        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <CardTitle className="text-base font-bold">
-              1. Checklist de Instalação e Comissionamento CFTV
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Toque em cada etapa concluída em campo. Todas as etapas são
+            <h2 className="text-sm font-semibold text-zinc-100">
+              1. Checklist de Instalação e Comissionamento
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Marque cada etapa concluída em campo. Todas as etapas são
               obrigatórias para encerramento.
-            </CardDescription>
+            </p>
           </div>
           {!isCompleted && !allChecklistDone && (
             <Button
@@ -413,20 +428,18 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
                   })),
                 })
               }
+              className="border-white/[0.1] bg-[#09090B] text-zinc-200 hover:bg-zinc-900 hover:text-white shrink-0"
             >
               Marcar Todas as Etapas
             </Button>
           )}
-        </CardHeader>
-        <CardContent className="space-y-2">
+        </div>
+
+        <div className="space-y-2">
           {wo.checklist_json.map((step) => (
             <label
               key={step.step_id}
-              className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
-                step.is_checked
-                  ? "bg-emerald-50/50 border-emerald-200 text-emerald-950"
-                  : "bg-white border-slate-200 hover:bg-slate-50"
-              }`}
+              className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-[#09090B] p-3.5 cursor-pointer hover:border-white/[0.12] transition-colors"
             >
               <div className="flex items-center gap-3">
                 <input
@@ -439,142 +452,143 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
                       is_checked: e.target.checked,
                     })
                   }
-                  className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  className="size-4 rounded border-white/[0.2] bg-[#111113] accent-zinc-100"
                 />
                 <span
-                  className={`text-sm font-medium ${
-                    step.is_checked ? "line-through text-slate-600" : ""
+                  className={`text-sm ${
+                    step.is_checked
+                      ? "line-through text-zinc-500"
+                      : "text-zinc-200 font-medium"
                   }`}
                 >
                   {step.label_pt_br}
                 </span>
               </div>
               {step.checked_at && (
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-zinc-500 tabular-nums shrink-0">
                   {formatDateTimePtBr(step.checked_at)}
                 </span>
               )}
             </label>
           ))}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
-      {/* Section 2: Photos & Intelbras Cloud P2P ID */}
+      {/* Section 2 & 3: Photos & Cloud P2P ID */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <Camera className="size-4 text-sky-600" />
-              2. Fotos da Instalação (MinIO S3)
-            </CardTitle>
-            <CardDescription className="text-xs">
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-100">
+              2. Fotos da Instalação
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
               Envie fotos do rack organizador, conexões BNC/PoE e posicionamento
               das câmeras.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!isCompleted && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={uploadDemoPhotoMutation.isPending}
-                  onClick={() => uploadDemoPhotoMutation.mutate()}
-                  className="bg-sky-600 hover:bg-sky-700 text-white gap-1.5"
-                >
-                  <Sparkles className="size-4" />
-                  {uploadDemoPhotoMutation.isPending
-                    ? "Enviando..."
-                    : "Anexar Foto de Evidência Rápida (Demo)"}
-                </Button>
+            </p>
+          </div>
 
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium cursor-pointer hover:bg-slate-50">
-                  <Upload className="size-3.5" />
-                  Selecionar Arquivo...
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        uploadFilePhotoMutation.mutate(file);
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-            )}
+          {!isCompleted && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={uploadDemoPhotoMutation.isPending}
+                onClick={() => uploadDemoPhotoMutation.mutate()}
+                className="border-white/[0.1] bg-[#09090B] text-zinc-200 hover:bg-zinc-900 hover:text-white gap-1.5 text-xs"
+              >
+                <Camera className="size-3.5" />
+                {uploadDemoPhotoMutation.isPending
+                  ? "Enviando..."
+                  : "Anexar Foto Rápida (Demo)"}
+              </Button>
 
-            {wo.installation_photos_keys.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Nenhuma foto enviada ainda. Adicione pelo menos 1 foto para
-                liberar a conclusão da O.S.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {wo.installation_photos_keys.map((key, idx) => {
-                  const presignedUrl = wo.installation_photo_urls[idx];
-                  return (
-                    <div
-                      key={key}
-                      className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 flex flex-col justify-between text-xs gap-2"
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono text-[11px] truncate max-w-[200px] text-slate-700">
-                          #{idx + 1}: {key.split("/").pop()}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className="bg-emerald-50 text-emerald-800 border-emerald-200 text-[10px]"
-                        >
-                          MinIO
-                        </Badge>
-                      </div>
+              <label className="inline-flex items-center gap-1.5 px-3 h-8 rounded-md border border-white/[0.1] bg-[#09090B] text-xs font-medium text-zinc-200 cursor-pointer hover:bg-zinc-900 hover:text-white transition-colors">
+                <Upload className="size-3.5" />
+                Selecionar Arquivo...
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      uploadFilePhotoMutation.mutate(file);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          )}
 
-                      {presignedUrl ? (
-                        <a
-                          href={presignedUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="group relative block aspect-video w-full overflow-hidden rounded bg-slate-200 border border-slate-200"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={presignedUrl}
-                            alt={`Foto de Instalação #${idx + 1}`}
-                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                          />
-                          <div className="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[11px] font-medium">
-                            Abrir Foto Original ↗
-                          </div>
-                        </a>
-                      ) : (
-                        <div className="aspect-video w-full rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 text-[11px]">
-                          Preview Indisponível
-                        </div>
-                      )}
+          {wo.installation_photos_keys.length === 0 ? (
+            <p className="text-xs text-zinc-500">
+              Nenhuma foto enviada ainda. Adicione pelo menos 1 foto para liberar
+              a conclusão da O.S.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {wo.installation_photos_keys.map((key, idx) => {
+                const presignedUrl = wo.installation_photo_urls[idx];
+                return (
+                  <div
+                    key={key}
+                    className="rounded-lg border border-white/[0.06] bg-[#09090B] p-2.5 flex flex-col justify-between text-xs gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] truncate max-w-[200px] text-zinc-400">
+                        #{idx + 1}: {key.split("/").pop()}
+                      </span>
+                      <span className="text-[10px] text-emerald-400 font-medium shrink-0">
+                        Salva
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
 
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-bold">
-              3. Intelbras Cloud P2P & Observações Técnicas
-            </CardTitle>
-            <CardDescription className="text-xs">
+                    {presignedUrl ? (
+                      <a
+                        href={presignedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="group relative block aspect-video w-full overflow-hidden rounded bg-zinc-900 border border-white/[0.06]"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={presignedUrl}
+                          alt={`Foto de Instalação #${idx + 1}`}
+                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-zinc-100 text-[11px] font-medium">
+                          Abrir Foto Original ↗
+                        </div>
+                      </a>
+                    ) : (
+                      <div className="aspect-video w-full rounded bg-zinc-900 border border-white/[0.06] flex items-center justify-center text-zinc-500 text-[11px]">
+                        Preview Indisponível
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-100">
+              3. Intelbras Cloud P2P & Observações
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
               Código QR de acesso remoto no app Intelbras ISIC Lite / Sim Next.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="space-y-1">
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="text-xs">ID Intelbras Cloud P2P</Label>
+                <Label className="text-xs text-zinc-300">
+                  ID Intelbras Cloud P2P
+                </Label>
                 {!isCompleted && (
                   <button
                     type="button"
@@ -583,7 +597,7 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
                         `ITB-P2P-MHDX-${Math.random().toString(36).substring(2, 8).toUpperCase()}`
                       )
                     }
-                    className="text-[11px] text-emerald-700 hover:underline font-medium"
+                    className="text-[11px] text-zinc-400 hover:text-zinc-100 transition-colors"
                   >
                     Gerar ID P2P Simulado
                   </button>
@@ -594,18 +608,20 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
                 disabled={isCompleted}
                 onChange={(e) => setCloudP2pIdDraft(e.target.value)}
                 placeholder="Ex.: ITB-P2P-MHDX-9A8B7C"
-                className="h-8 text-xs font-mono"
+                className="h-9 text-xs font-mono bg-[#09090B] border-white/[0.1] text-zinc-100 placeholder:text-zinc-600 focus-visible:border-zinc-400 focus-visible:ring-0"
               />
             </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs">Notas de Campo do Técnico</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-zinc-300">
+                Notas de Campo do Técnico
+              </Label>
               <Input
                 value={fieldNotes}
                 disabled={isCompleted}
                 onChange={(e) => setFieldNotesDraft(e.target.value)}
                 placeholder="Ex.: DVR instalado no rack da portaria com nobreak..."
-                className="h-8 text-xs"
+                className="h-9 text-xs bg-[#09090B] border-white/[0.1] text-zinc-100 placeholder:text-zinc-600 focus-visible:border-zinc-400 focus-visible:ring-0"
               />
             </div>
 
@@ -621,198 +637,189 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
                     notes: fieldNotes.trim() || null,
                   })
                 }
-                className="w-full"
+                className="w-full h-9 border-white/[0.1] bg-[#09090B] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs"
               >
                 Salvar P2P ID & Observações
               </Button>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
       {/* Section 4: Hardware Serial Number Vault */}
-      <Card className="border-emerald-200">
-        <CardHeader className="pb-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-base font-bold flex items-center gap-2">
-                <ShieldCheck className="size-5 text-emerald-600" />
-                4. Cofre de Números de Série & Rastreabilidade de Garantia
-                (Serial Vault)
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Todos os DVRs, HDs WD Purple e Câmeras exigem registro do Número
-                de Série físico vinculado ao canal/slot antes da conclusão da
-                O.S.
-              </CardDescription>
+      <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-100">
+              4. Registro de Números de Série & Garantia
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Todos os DVRs, HDs e Câmeras exigem registro do Número de Série
+              vinculado ao canal/slot antes da conclusão da O.S.
+            </p>
+          </div>
+
+          {!isCompleted && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleSimulateBarcodeScan}
+              className="border-white/[0.1] bg-[#09090B] text-zinc-200 hover:bg-zinc-900 hover:text-white gap-1.5 text-xs shrink-0"
+            >
+              <ScanBarcode className="size-3.5" />
+              Simular Leitura (Próximo Pendente)
+            </Button>
+          )}
+        </div>
+
+        {/* Required Serials Progress Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {wo.required_serials_summary.map((reqItem) => (
+            <div
+              key={reqItem.catalog_item_id}
+              className="rounded-lg border border-white/[0.06] bg-[#09090B] p-3 text-xs space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-medium text-zinc-100">
+                  {reqItem.sku}
+                </span>
+                <span
+                  className={`tabular-nums font-medium ${
+                    reqItem.is_satisfied ? "text-emerald-400" : "text-amber-400"
+                  }`}
+                >
+                  {reqItem.registered_quantity} / {reqItem.required_quantity} S/N
+                </span>
+              </div>
+              <p className="text-zinc-400 truncate">{reqItem.name_pt_br}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Serial Registration Form */}
+        {!isCompleted && (
+          <div className="rounded-lg border border-white/[0.06] bg-[#09090B] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div className="sm:col-span-5 space-y-1.5">
+              <Label className="text-xs text-zinc-300">Equipamento (SKU)</Label>
+              <SimpleSelect
+                value={activeCatalogItemId}
+                onValueChange={(id) => {
+                  setSelectedCatalogItemId(id);
+                  const found = wo.required_serials_summary.find(
+                    (r) => r.catalog_item_id === id
+                  );
+                  if (found) {
+                    setChannelLabelDraft(
+                      suggestChannelLabel(found, found.registered_quantity + 1)
+                    );
+                  }
+                }}
+                className="h-9 bg-[#111113]"
+                options={wo.required_serials_summary.map((r) => ({
+                  value: r.catalog_item_id,
+                  label: `[${r.sku}] ${r.name_pt_br} (${r.registered_quantity}/${r.required_quantity})`,
+                }))}
+              />
             </div>
 
-            {!isCompleted && (
+            <div className="sm:col-span-3 space-y-1.5">
+              <Label className="text-xs text-zinc-300">
+                Número de Série (S/N)
+              </Label>
+              <Input
+                value={serialNumberInput}
+                onChange={(e) => setSerialNumberInput(e.target.value)}
+                placeholder="Ex.: ITB-MHDX1108-98F2A"
+                className="h-9 bg-[#111113] border-white/[0.1] text-xs font-mono text-zinc-100 placeholder:text-zinc-600 focus-visible:border-zinc-400 focus-visible:ring-0"
+              />
+            </div>
+
+            <div className="sm:col-span-2 space-y-1.5">
+              <Label className="text-xs text-zinc-300">Canal / Slot</Label>
+              <Input
+                value={channelLabelInput}
+                onChange={(e) => setChannelLabelDraft(e.target.value)}
+                placeholder="Ex.: BNC-01 / SATA-01"
+                className="h-9 bg-[#111113] border-white/[0.1] text-xs font-mono text-zinc-100 placeholder:text-zinc-600 focus-visible:border-zinc-400 focus-visible:ring-0"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
               <Button
                 type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleSimulateBarcodeScan}
-                className="border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 gap-1.5"
+                disabled={
+                  registerSerialMutation.isPending ||
+                  !activeCatalogItemId ||
+                  serialNumberInput.trim().length < 3 ||
+                  channelLabelInput.trim().length < 1
+                }
+                onClick={() => registerSerialMutation.mutate()}
+                className="w-full h-9 bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs"
               >
-                <ScanBarcode className="size-4" />
-                Simular Leitura Código de Barras (Próximo Pendente)
+                Registrar S/N
               </Button>
-            )}
+            </div>
           </div>
-        </CardHeader>
+        )}
 
-        <CardContent className="space-y-6">
-          {/* Required Serials Progress Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {wo.required_serials_summary.map((reqItem) => (
-              <div
-                key={reqItem.catalog_item_id}
-                className={`rounded-xl border p-3 text-xs space-y-1 ${
-                  reqItem.is_satisfied
-                    ? "bg-emerald-50/60 border-emerald-200"
-                    : "bg-amber-50/60 border-amber-300"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-bold text-slate-900">
-                    {reqItem.sku}
-                  </span>
-                  <Badge
-                    variant="outline"
-                    className={
-                      reqItem.is_satisfied
-                        ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                        : "bg-amber-100 text-amber-900 border-amber-300"
-                    }
+        {/* Registered Serials Table */}
+        {wo.installed_serials.length > 0 && (
+          <div className="rounded-lg border border-white/[0.06] overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-[#09090B] border-white/[0.06] hover:bg-[#09090B]">
+                  <TableHead className="text-xs text-zinc-400">
+                    Número de Série (S/N)
+                  </TableHead>
+                  <TableHead className="text-xs text-zinc-400">
+                    Canal / Slot
+                  </TableHead>
+                  <TableHead className="text-xs text-zinc-400">
+                    Equipamento
+                  </TableHead>
+                  <TableHead className="text-xs text-zinc-400">
+                    Categoria
+                  </TableHead>
+                  <TableHead className="text-xs text-zinc-400">
+                    Garantia Cliente (12m)
+                  </TableHead>
+                  <TableHead className="text-xs text-zinc-400">
+                    Garantia Distribuidor
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="divide-y divide-white/[0.06]">
+                {wo.installed_serials.map((sn) => (
+                  <TableRow
+                    key={sn.id}
+                    className="border-white/[0.06] hover:bg-white/[0.02]"
                   >
-                    {reqItem.registered_quantity} / {reqItem.required_quantity}{" "}
-                    S/N
-                  </Badge>
-                </div>
-                <p className="text-slate-700 font-medium truncate">
-                  {reqItem.name_pt_br}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Serial Registration Form */}
-          {!isCompleted && (
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-5 space-y-1">
-                <Label className="text-xs">Equipamento (SKU)</Label>
-                <select
-                  value={activeCatalogItemId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    setSelectedCatalogItemId(id);
-                    const found = wo.required_serials_summary.find(
-                      (r) => r.catalog_item_id === id
-                    );
-                    if (found) {
-                      setChannelLabelDraft(
-                        suggestChannelLabel(
-                          found,
-                          found.registered_quantity + 1
-                        )
-                      );
-                    }
-                  }}
-                  className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium"
-                >
-                  {wo.required_serials_summary.map((r) => (
-                    <option key={r.catalog_item_id} value={r.catalog_item_id}>
-                      [{r.sku}] {r.name_pt_br} ({r.registered_quantity}/
-                      {r.required_quantity})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="sm:col-span-3 space-y-1">
-                <Label className="text-xs">Número de Série (S/N)</Label>
-                <Input
-                  value={serialNumberInput}
-                  onChange={(e) => setSerialNumberInput(e.target.value)}
-                  placeholder="Ex.: ITB-MHDX1108-98F2A"
-                  className="h-9 bg-white text-xs font-mono"
-                />
-              </div>
-
-              <div className="sm:col-span-2 space-y-1">
-                <Label className="text-xs">Canal / Slot</Label>
-                <Input
-                  value={channelLabelInput}
-                  onChange={(e) => setChannelLabelDraft(e.target.value)}
-                  placeholder="Ex.: BNC-01 / SATA-01"
-                  className="h-9 bg-white text-xs font-mono"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <Button
-                  type="button"
-                  disabled={
-                    registerSerialMutation.isPending ||
-                    !activeCatalogItemId ||
-                    serialNumberInput.trim().length < 3 ||
-                    channelLabelInput.trim().length < 1
-                  }
-                  onClick={() => registerSerialMutation.mutate()}
-                  className="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
-                >
-                  Registrar S/N
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Registered Serials Table */}
-          {wo.installed_serials.length > 0 && (
-            <div className="rounded-lg border border-slate-200 overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-slate-50">
-                    <TableHead>Número de Série (S/N)</TableHead>
-                    <TableHead>Canal / Slot</TableHead>
-                    <TableHead>Equipamento</TableHead>
-                    <TableHead>Categoria</TableHead>
-                    <TableHead>Garantia Cliente (12m)</TableHead>
-                    <TableHead>Garantia Distribuidor</TableHead>
+                    <TableCell className="font-mono text-xs font-medium text-emerald-400">
+                      {sn.serial_number}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-zinc-300">
+                      {sn.channel_or_slot_label}
+                    </TableCell>
+                    <TableCell className="text-xs font-medium text-zinc-200">
+                      [{sn.sku}] {sn.name_pt_br}
+                    </TableCell>
+                    <TableCell className="text-xs text-zinc-400">
+                      {CATEGORY_LABELS_PT_BR[sn.category]}
+                    </TableCell>
+                    <TableCell className="text-xs font-medium text-zinc-100 tabular-nums">
+                      {formatDatePtBr(sn.client_warranty_until)}
+                    </TableCell>
+                    <TableCell className="text-xs text-zinc-500 tabular-nums">
+                      {formatDatePtBr(sn.distributor_warranty_until)}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {wo.installed_serials.map((sn) => (
-                    <TableRow key={sn.id}>
-                      <TableCell className="font-mono text-xs font-bold text-emerald-800">
-                        {sn.serial_number}
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {sn.channel_or_slot_label}
-                      </TableCell>
-                      <TableCell className="text-xs font-medium">
-                        [{sn.sku}] {sn.name_pt_br}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        <Badge variant="outline" className="text-[10px]">
-                          {CATEGORY_LABELS_PT_BR[sn.category]}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-xs font-semibold">
-                        {formatDatePtBr(sn.client_warranty_until)}
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">
-                        {formatDatePtBr(sn.distributor_warranty_until)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

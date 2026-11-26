@@ -5,24 +5,25 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ClipboardList,
+  ArrowRight,
   Copy,
   ExternalLink,
-  FileSpreadsheet,
-  PlusCircle,
+  MoreHorizontal,
+  Plus,
   Send,
   ShieldCheck,
-  XCircle,
+  Wrench,
+  X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SimpleSelect } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -41,6 +42,22 @@ import {
 } from "@/lib/formatters";
 import { type QuoteStatus, isQuoteOwnerResponse } from "@/types/api";
 
+function getQuoteStatusDotClass(status: QuoteStatus): string {
+  switch (status) {
+    case "APPROVED":
+    case "COMPLETED":
+      return "bg-emerald-400";
+    case "IN_PROGRESS":
+    case "SENT":
+      return "bg-sky-400";
+    case "CANCELED":
+    case "EXPIRED":
+      return "bg-red-400";
+    default:
+      return "bg-zinc-500";
+  }
+}
+
 export default function QuotesListPage(): React.JSX.Element {
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -56,11 +73,9 @@ export default function QuotesListPage(): React.JSX.Element {
 
   const sendQuoteMutation = useMutation({
     mutationFn: (quoteId: string) => quotesApi.send(quoteId),
-    onSuccess: async (updated) => {
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["quotes"] });
-      toast.success("Proposta enviada ao cliente (DRAFT -> SENT)!", {
-        description: `Link público liberado: /p/${updated.public_token}`,
-      });
+      toast.success("Proposta enviada ao cliente.");
     },
     onError: (err) => {
       toastProblemError(err, "Erro ao enviar proposta");
@@ -72,9 +87,7 @@ export default function QuotesListPage(): React.JSX.Element {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["quotes"] });
       await queryClient.invalidateQueries({ queryKey: ["catalog"] });
-      toast.info(
-        "Proposta cancelada e eventual estoque reservado foi liberado."
-      );
+      toast.info("Proposta cancelada e eventual estoque reservado liberado.");
     },
     onError: (err) => {
       toastProblemError(err, "Erro ao cancelar proposta");
@@ -85,9 +98,7 @@ export default function QuotesListPage(): React.JSX.Element {
     if (typeof window === "undefined") return;
     const url = `${window.location.origin}/p/${token}`;
     void navigator.clipboard.writeText(url);
-    toast.success("Link público copiado para a área de transferência!", {
-      description: url,
-    });
+    toast.success("Link do cliente copiado.");
   };
 
   const quotes = (quotesQuery.data ?? []).filter(
@@ -95,234 +106,234 @@ export default function QuotesListPage(): React.JSX.Element {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Propostas Comerciais & Orçamentos CFTV
+    <div className="space-y-8">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
+            Propostas
           </h1>
-          <p className="text-sm text-slate-600">
-            Máquina de estados determinística, portal público de aceite em 1
-            clique e reserva pessimista de estoque (
-            <code>SELECT ... FOR UPDATE</code>).
+          <p className="text-sm text-zinc-400">
+            Orçamentos comerciais, links de aprovação e reservas de estoque.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <select
+        <div className="flex items-center gap-2.5">
+          <SimpleSelect
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium"
-          >
-            <option value="ALL">Todos os Status</option>
-            {(Object.keys(QUOTE_STATUS_LABELS_PT_BR) as QuoteStatus[]).map(
-              (st) => (
-                <option key={st} value={st}>
-                  {QUOTE_STATUS_LABELS_PT_BR[st]}
-                </option>
-              )
-            )}
-          </select>
+            onValueChange={setStatusFilter}
+            className="w-44 h-9 bg-[#111113]"
+            options={[
+              { value: "ALL", label: "Todos os status" },
+              ...(Object.keys(QUOTE_STATUS_LABELS_PT_BR) as QuoteStatus[]).map(
+                (st) => ({
+                  value: st,
+                  label: QUOTE_STATUS_LABELS_PT_BR[st],
+                })
+              ),
+            ]}
+          />
 
           <Link href="/quotes/new">
-            <Button className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-9">
-              <PlusCircle className="size-4" />
-              Nova Proposta
+            <Button className="h-9 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium gap-1.5">
+              <Plus className="size-3.5" />
+              Nova proposta
             </Button>
           </Link>
         </div>
       </div>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-bold flex items-center gap-2">
-            <FileSpreadsheet className="size-4 text-emerald-600" />
-            Propostas Emitidas ({quotes.length})
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Clique em <strong>Portal Cliente</strong> para simular a visão
-            pública de aprovação do condomínio/empresa sem necessidade de login.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {quotesQuery.isLoading ? (
-            <Skeleton className="h-56 w-full" />
-          ) : quotes.length === 0 ? (
-            <p className="text-xs text-slate-500 py-8 text-center">
-              Nenhuma proposta encontrada para o filtro selecionado.
-            </p>
-          ) : (
-            <div className="rounded-lg border border-slate-200 overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-slate-50">
-                    <TableHead>Cliente / Condomínio</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Validade</TableHead>
-                    {isOwner && (
-                      <TableHead className="text-right">Custo Total</TableHead>
-                    )}
-                    {isOwner && (
-                      <TableHead className="text-right">Margem</TableHead>
-                    )}
-                    <TableHead className="text-right">Valor Venda</TableHead>
-                    <TableHead className="text-right">
-                      Ações & Links Públicos
+      {/* Table Container */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+        {quotesQuery.isLoading ? (
+          <div className="p-5">
+            <Skeleton className="h-56 w-full bg-zinc-800" />
+          </div>
+        ) : quotes.length === 0 ? (
+          <div className="p-10 text-center text-xs text-zinc-500">
+            Nenhuma proposta encontrada para o filtro selecionado.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-b border-white/[0.06] hover:bg-transparent">
+                  <TableHead className="text-xs font-medium text-zinc-400 h-10 px-5">
+                    Cliente
+                  </TableHead>
+                  <TableHead className="text-xs font-medium text-zinc-400 h-10">
+                    Status
+                  </TableHead>
+                  <TableHead className="text-xs font-medium text-zinc-400 h-10">
+                    Validade
+                  </TableHead>
+                  {isOwner && (
+                    <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                      Custo
                     </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {quotes.map((quote) => (
-                    <TableRow key={quote.id}>
-                      <TableCell>
-                        <Link
-                          href={`/quotes/${quote.id}`}
-                          className="font-semibold text-xs text-slate-900 hover:text-emerald-700 hover:underline block"
+                  )}
+                  {isOwner && (
+                    <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                      Margem
+                    </TableHead>
+                  )}
+                  <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                    Total
+                  </TableHead>
+                  <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right w-14 pr-5">
+                    Ações
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {quotes.map((quote) => (
+                  <TableRow
+                    key={quote.id}
+                    className="border-b border-white/[0.05] hover:bg-white/[0.02]"
+                  >
+                    <TableCell className="px-5">
+                      <Link
+                        href={`/quotes/${quote.id}`}
+                        className="text-xs font-medium text-zinc-100 hover:text-white transition-colors block"
+                      >
+                        {quote.customer.name}
+                      </Link>
+                      <span className="text-[11px] text-zinc-500 tabular-nums">
+                        {quote.items.length} item(ns) · v{quote.version}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+                        <span
+                          className={`size-1.5 rounded-full ${getQuoteStatusDotClass(quote.status)}`}
+                        />
+                        {QUOTE_STATUS_LABELS_PT_BR[quote.status]}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-xs text-zinc-400 tabular-nums">
+                      {formatDatePtBr(quote.valid_until)}
+                    </TableCell>
+                    {isOwner && (
+                      <TableCell className="text-right text-xs text-zinc-500 tabular-nums">
+                        {isQuoteOwnerResponse(quote)
+                          ? formatCentsToBrl(quote.total_cost_cents)
+                          : "—"}
+                      </TableCell>
+                    )}
+                    {isOwner && (
+                      <TableCell className="text-right text-xs text-zinc-300 tabular-nums">
+                        {isQuoteOwnerResponse(quote)
+                          ? `${Number(quote.margin_percent).toFixed(1)}%`
+                          : "—"}
+                      </TableCell>
+                    )}
+                    <TableCell className="text-right text-xs font-medium text-zinc-100 tabular-nums">
+                      {formatCentsToBrl(quote.total_sale_cents)}
+                    </TableCell>
+                    <TableCell className="text-right pr-5">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          aria-label="Ações da proposta"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100 data-[popup-open]:bg-white/[0.08] data-[popup-open]:text-zinc-100 transition-colors outline-none"
                         >
-                          {quote.customer.name}
-                        </Link>
-                        <span className="text-[11px] text-slate-500">
-                          {quote.items.length} item(ns) • Versão v{quote.version}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={
-                            quote.status === "COMPLETED" ||
-                            quote.status === "APPROVED"
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                              : quote.status === "SENT"
-                                ? "bg-amber-50 text-amber-800 border-amber-200"
-                                : quote.status === "CANCELED"
-                                  ? "bg-red-50 text-red-800 border-red-200"
-                                  : "bg-slate-100 text-slate-700"
-                          }
+                          <MoreHorizontal className="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          className="w-48 border border-white/[0.08] bg-[#111113] p-1 text-zinc-200 shadow-none ring-0"
                         >
-                          {QUOTE_STATUS_LABELS_PT_BR[quote.status]}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-600">
-                        {formatDatePtBr(quote.valid_until)}
-                      </TableCell>
-                      {isOwner && (
-                        <TableCell className="text-right text-xs text-slate-500">
-                          {isQuoteOwnerResponse(quote)
-                            ? formatCentsToBrl(quote.total_cost_cents)
-                            : "—"}
-                        </TableCell>
-                      )}
-                      {isOwner && (
-                        <TableCell className="text-right text-xs font-semibold text-emerald-700">
-                          {isQuoteOwnerResponse(quote)
-                            ? `${Number(quote.margin_percent).toFixed(1)}%`
-                            : "—"}
-                        </TableCell>
-                      )}
-                      <TableCell className="text-right font-bold text-xs text-slate-900">
-                        {formatCentsToBrl(quote.total_sale_cents)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <DropdownMenuItem
+                            render={<Link href={`/quotes/${quote.id}`} />}
+                            className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
+                          >
+                            <ArrowRight className="size-3.5 text-zinc-400" />
+                            Abrir detalhes
+                          </DropdownMenuItem>
+
                           {isOwner && quote.status === "DRAFT" && (
-                            <Button
-                              type="button"
-                              size="xs"
+                            <DropdownMenuItem
                               disabled={sendQuoteMutation.isPending}
-                              onClick={() =>
-                                sendQuoteMutation.mutate(quote.id)
-                              }
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+                              onClick={() => sendQuoteMutation.mutate(quote.id)}
+                              className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
                             >
-                              <Send className="size-3" />
-                              Enviar ao Cliente
-                            </Button>
+                              <Send className="size-3.5 text-zinc-400" />
+                              Enviar ao cliente
+                            </DropdownMenuItem>
                           )}
 
-                          <Link href={`/p/${quote.public_token}`}>
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="outline"
-                              className="gap-1 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                            >
-                              <ExternalLink className="size-3" />
-                              Portal Cliente (/p)
-                            </Button>
-                          </Link>
-
-                          <Button
-                            type="button"
-                            size="icon-xs"
-                            variant="ghost"
-                            onClick={() => copyPublicLink(quote.public_token)}
-                            title="Copiar Link Público do Cliente"
+                          <DropdownMenuItem
+                            render={<Link href={`/p/${quote.public_token}`} />}
+                            className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
                           >
-                            <Copy className="size-3.5 text-slate-600" />
-                          </Button>
+                            <ExternalLink className="size-3.5 text-zinc-400" />
+                            Abrir portal público
+                          </DropdownMenuItem>
+
+                          <DropdownMenuItem
+                            onClick={() => copyPublicLink(quote.public_token)}
+                            className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
+                          >
+                            <Copy className="size-3.5 text-zinc-400" />
+                            Copiar link do cliente
+                          </DropdownMenuItem>
 
                           {quote.work_order_id && (
-                            <Link href={`/work-orders/${quote.work_order_id}`}>
-                              <Button
-                                type="button"
-                                size="xs"
-                                variant="outline"
-                                className="gap-1 border-sky-300 bg-sky-50 text-sky-900"
-                              >
-                                <ClipboardList className="size-3" />
-                                O.S.
-                              </Button>
-                            </Link>
+                            <DropdownMenuItem
+                              render={
+                                <Link
+                                  href={`/work-orders/${quote.work_order_id}`}
+                                />
+                              }
+                              className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
+                            >
+                              <Wrench className="size-3.5 text-zinc-400" />
+                              Abrir Ordem de Serviço
+                            </DropdownMenuItem>
                           )}
 
                           {quote.pdf_sha256_hash && (
-                            <Link href={`/verify/${quote.pdf_sha256_hash}`}>
-                              <Button
-                                type="button"
-                                size="xs"
-                                variant="outline"
-                                className="gap-1 border-emerald-300 bg-emerald-50 text-emerald-900"
-                                title="Verificar Autenticidade SHA-256"
-                              >
-                                <ShieldCheck className="size-3" />
-                                SHA-256
-                              </Button>
-                            </Link>
+                            <DropdownMenuItem
+                              render={
+                                <Link
+                                  href={`/verify/${quote.pdf_sha256_hash}`}
+                                />
+                              }
+                              className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
+                            >
+                              <ShieldCheck className="size-3.5 text-zinc-400" />
+                              Ver certificado
+                            </DropdownMenuItem>
                           )}
 
                           {isOwner &&
                             ["DRAFT", "SENT", "APPROVED"].includes(
                               quote.status
                             ) && (
-                              <Button
-                                type="button"
-                                size="icon-xs"
-                                variant="ghost"
-                                disabled={cancelQuoteMutation.isPending}
-                                onClick={() =>
-                                  cancelQuoteMutation.mutate(quote.id)
-                                }
-                                title="Cancelar Proposta"
-                              >
-                                <XCircle className="size-3.5 text-red-600" />
-                              </Button>
+                              <>
+                                <DropdownMenuSeparator className="bg-white/[0.06]" />
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  disabled={cancelQuoteMutation.isPending}
+                                  onClick={() =>
+                                    cancelQuoteMutation.mutate(quote.id)
+                                  }
+                                  className="text-xs text-red-400 focus:bg-red-500/10 focus:text-red-300 cursor-pointer"
+                                >
+                                  <X className="size-3.5" />
+                                  Cancelar proposta
+                                </DropdownMenuItem>
+                              </>
                             )}
-
-                          <Link href={`/quotes/${quote.id}`}>
-                            <Button type="button" size="xs" variant="secondary">
-                              Ver
-                            </Button>
-                          </Link>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

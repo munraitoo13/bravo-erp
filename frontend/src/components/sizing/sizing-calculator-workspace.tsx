@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -12,22 +13,14 @@ import {
   Cpu,
   FilePlus2,
   HardDrive,
-  Network,
+  PackageOpen,
   Plus,
-  Sparkles,
   Trash2,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SimpleSelect } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -37,12 +30,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  ApiProblemError,
   SIZING_DRAFT_STORAGE_KEY,
+  catalogApi,
   quotesApi,
   sizingApi,
   toastProblemError,
 } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { formatProblemForUser } from "@/lib/error-messages";
 import { CATEGORY_LABELS_PT_BR, formatCentsToBrl } from "@/lib/formatters";
 import {
   type CablingMode,
@@ -91,6 +87,10 @@ export interface SizingDraftSnapshot {
   readonly saved_at: string;
 }
 
+const inputDarkClass =
+  "h-8 bg-[#111113] border-white/[0.1] text-xs text-zinc-100 placeholder:text-zinc-600 focus-visible:border-zinc-400 focus-visible:ring-0";
+const selectDarkClass = "h-8 bg-[#111113]";
+
 export function SizingCalculatorWorkspace({
   mode = "standalone",
 }: {
@@ -106,6 +106,16 @@ export function SizingCalculatorWorkspace({
   const [validDays, setValidDays] = useState<number>(15);
   const [calculationResult, setCalculationResult] =
     useState<SizingCalculateResponse | null>(null);
+  const [calculationError, setCalculationError] = useState<string | null>(null);
+
+  const catalogQuery = useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => catalogApi.list(),
+    enabled: Boolean(user),
+  });
+
+  const hasCatalogItems = (catalogQuery.data?.length ?? 0) > 0;
+  const isCatalogEmpty = catalogQuery.isSuccess && !hasCatalogItems;
 
   const customersQuery = useQuery({
     queryKey: ["customers"],
@@ -120,20 +130,32 @@ export function SizingCalculatorWorkspace({
     mutationFn: (cameraGroups: readonly CameraGroupRequest[]) =>
       sizingApi.calculate({ camera_groups: cameraGroups }),
     onSuccess: (data) => {
+      setCalculationError(null);
       setCalculationResult(data);
     },
     onError: (err) => {
-      toastProblemError(err, "Erro no cálculo de dimensionamento CFTV");
+      setCalculationResult(null);
+      if (err instanceof ApiProblemError) {
+        const friendly = formatProblemForUser(
+          err.problem,
+          "Não foi possível calcular o dimensionamento"
+        );
+        setCalculationError(friendly.description);
+        return;
+      }
+      setCalculationError(
+        "Não foi possível calcular o dimensionamento. Tente novamente."
+      );
     },
   });
 
   const initialCalcTriggered = useRef(false);
   useEffect(() => {
-    if (user && !initialCalcTriggered.current) {
+    if (user && hasCatalogItems && !initialCalcTriggered.current) {
       initialCalcTriggered.current = true;
       calculateMutation.mutate(INITIAL_GROUPS);
     }
-  }, [user, calculateMutation]);
+  }, [user, hasCatalogItems, calculateMutation]);
 
   const createQuoteMutation = useMutation({
     mutationFn: async () => {
@@ -168,7 +190,10 @@ export function SizingCalculatorWorkspace({
       router.push(`/quotes/${createdQuote.id}`);
     },
     onError: (err) => {
-      toastProblemError(err, "Falha ao criar orçamento a partir do dimensionamento");
+      toastProblemError(
+        err,
+        "Falha ao criar orçamento a partir do dimensionamento"
+      );
     },
   });
 
@@ -225,7 +250,9 @@ export function SizingCalculatorWorkspace({
     setGroups((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const applyPresetScenario = (preset: "hybrid_mhdx" | "voltage_drop" | "high_retention"): void => {
+  const applyPresetScenario = (
+    preset: "hybrid_mhdx" | "voltage_drop" | "high_retention"
+  ): void => {
     let nextGroups: CameraGroupRequest[];
     if (preset === "hybrid_mhdx") {
       nextGroups = [
@@ -259,7 +286,8 @@ export function SizingCalculatorWorkspace({
     } else if (preset === "voltage_drop") {
       nextGroups = [
         {
-          group_label: "Galpão Logístico Distante (Cabo UTP 135m -> Alerta < 10.8V)",
+          group_label:
+            "Galpão Logístico Distante (Cabo UTP 135m -> Alerta < 10.8V)",
           technology: "ANALOG",
           count: 8,
           resolution: "4MP",
@@ -298,107 +326,108 @@ export function SizingCalculatorWorkspace({
       {/* Header & Presets */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
             {mode === "quote-builder"
-              ? "Construtor de Proposta & Dimensionamento CFTV"
-              : "Motor de Dimensionamento Técnico CFTV"}
+              ? "Construtor de Proposta & Dimensionamento"
+              : "Dimensionamento Técnico CFTV"}
           </h1>
-          <p className="text-sm text-slate-600">
-            Cálculo determinístico de armazenamento WD Purple, topologia híbrida
-            Intelbras MHDX (conversão BNC→IP), carga elétrica 12V/PoE, queda de
-            tensão em cobre e derivação automática de acessórios (BOM).
+          <p className="text-sm text-zinc-400">
+            Cálculo de armazenamento, topologia híbrida, carga elétrica e
+            derivação automática de materiais.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-medium text-slate-500 mr-1 flex items-center gap-1">
-            <Sparkles className="size-3.5 text-emerald-600" />
-            Cenários Rápidos:
-          </span>
+          <span className="text-xs text-zinc-500 mr-1">Cenários:</span>
           <Button
             type="button"
             size="xs"
             variant="outline"
+            disabled={isCatalogEmpty}
             onClick={() => applyPresetScenario("hybrid_mhdx")}
+            className="border-white/[0.1] bg-[#111113] text-zinc-300 hover:bg-zinc-900 hover:text-white"
           >
-            7 BNC + 3 IP (MHDX 1108 Híbrido)
+            7 BNC + 3 IP (Híbrido)
           </Button>
           <Button
             type="button"
             size="xs"
             variant="outline"
+            disabled={isCatalogEmpty}
             onClick={() => applyPresetScenario("voltage_drop")}
+            className="border-white/[0.1] bg-[#111113] text-zinc-300 hover:bg-zinc-900 hover:text-white"
           >
-            Lance 135m (Alerta Queda de Tensão)
+            Lance 135m (Queda de Tensão)
           </Button>
           <Button
             type="button"
             size="xs"
             variant="outline"
+            disabled={isCatalogEmpty}
             onClick={() => applyPresetScenario("high_retention")}
+            className="border-white/[0.1] bg-[#111113] text-zinc-300 hover:bg-zinc-900 hover:text-white"
           >
-            14x 4MP 30 Dias (Upgrade 2 SATA)
+            14x 4MP 30 Dias (2 SATA)
           </Button>
         </div>
       </div>
 
       {/* Camera Groups Builder */}
-      <Card>
-        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <CardTitle className="text-base font-bold">
+            <h2 className="text-sm font-semibold text-zinc-100">
               1. Grupos de Câmeras & Parâmetros de Gravação
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Configure a tecnologia (Analógica Multi-HD ou IP PoE), resolução,
-              taxa de quadros, codec H.265+, dias de retenção e metragem média de
-              cabo.
-            </CardDescription>
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Configure tecnologia, resolução, taxa de quadros, codec, dias de
+              retenção e metragem média de cabo.
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               size="sm"
               variant="outline"
               onClick={addGroup}
-              className="gap-1"
+              className="gap-1.5 border-white/[0.1] bg-[#09090B] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs h-8"
             >
-              <Plus className="size-4" />
+              <Plus className="size-3.5" />
               Adicionar Grupo
             </Button>
             <Button
               type="button"
               size="sm"
-              disabled={calculateMutation.isPending}
+              disabled={calculateMutation.isPending || isCatalogEmpty}
               onClick={() => calculateMutation.mutate(groups)}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+              className="bg-zinc-100 hover:bg-white text-zinc-950 font-medium gap-1.5 text-xs h-8"
             >
-              <Calculator className="size-4" />
+              <Calculator className="size-3.5" />
               {calculateMutation.isPending
                 ? "Calculando..."
-                : "Recalcular Engenharia & BOM"}
+                : "Recalcular Engenharia"}
             </Button>
           </div>
-        </CardHeader>
+        </div>
 
-        <CardContent className="space-y-4">
+        <div className="space-y-3">
           {groups.map((group, idx) => (
             <div
               key={idx}
-              className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+              className="rounded-lg border border-white/[0.06] bg-[#09090B] p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-1 min-w-[240px]">
-                  <Badge className="bg-slate-900 text-white">
-                    Grupo #{idx + 1}
-                  </Badge>
+                <div className="flex items-center gap-2.5 flex-1 min-w-[240px]">
+                  <span className="text-[11px] font-mono text-zinc-400 px-2 py-0.5 rounded border border-white/[0.08] bg-[#111113] shrink-0">
+                    #{idx + 1}
+                  </span>
                   <Input
                     value={group.group_label}
                     onChange={(e) =>
                       updateGroup(idx, "group_label", e.target.value)
                     }
-                    className="h-8 bg-white font-medium text-sm max-w-md"
+                    className="h-8 bg-[#111113] border-white/[0.1] text-xs font-medium text-zinc-100 placeholder:text-zinc-600 focus-visible:border-zinc-400 focus-visible:ring-0 max-w-md"
                     placeholder="Identificação do grupo de câmeras"
                   />
                 </div>
@@ -407,10 +436,11 @@ export function SizingCalculatorWorkspace({
                   <Button
                     type="button"
                     size="xs"
-                    variant="destructive"
+                    variant="ghost"
                     onClick={() => removeGroup(idx)}
+                    className="text-zinc-400 hover:text-red-400 hover:bg-transparent gap-1"
                   >
-                    <Trash2 className="size-3.5 mr-1" />
+                    <Trash2 className="size-3.5" />
                     Remover
                   </Button>
                 )}
@@ -418,25 +448,26 @@ export function SizingCalculatorWorkspace({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
                 <div className="space-y-1">
-                  <Label className="text-xs">Tecnologia</Label>
-                  <select
+                  <Label className="text-[11px] text-zinc-400">
+                    Tecnologia
+                  </Label>
+                  <SimpleSelect
                     value={group.technology}
-                    onChange={(e) =>
-                      updateGroup(
-                        idx,
-                        "technology",
-                        e.target.value as CameraTechnology
-                      )
+                    onValueChange={(val) =>
+                      updateGroup(idx, "technology", val as CameraTechnology)
                     }
-                    className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium"
-                  >
-                    <option value="ANALOG">Analógica (BNC)</option>
-                    <option value="IP">IP (PoE RJ45)</option>
-                  </select>
+                    className={selectDarkClass}
+                    options={[
+                      { value: "ANALOG", label: "Analógica (BNC)" },
+                      { value: "IP", label: "IP (PoE RJ45)" },
+                    ]}
+                  />
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs">Qtd. Câmeras</Label>
+                  <Label className="text-[11px] text-zinc-400">
+                    Qtd. Câmeras
+                  </Label>
                   <Input
                     type="number"
                     min={1}
@@ -449,62 +480,63 @@ export function SizingCalculatorWorkspace({
                         Math.max(1, Number(e.target.value) || 1)
                       )
                     }
-                    className="h-8 bg-white text-xs"
+                    className={`${inputDarkClass} tabular-nums`}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs">Resolução</Label>
-                  <select
+                  <Label className="text-[11px] text-zinc-400">Resolução</Label>
+                  <SimpleSelect
                     value={group.resolution}
-                    onChange={(e) =>
-                      updateGroup(
-                        idx,
-                        "resolution",
-                        e.target.value as Resolution
-                      )
+                    onValueChange={(val) =>
+                      updateGroup(idx, "resolution", val as Resolution)
                     }
-                    className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium"
-                  >
-                    <option value="720p">720p (1 MP)</option>
-                    <option value="1080p">1080p (2 MP Full HD)</option>
-                    <option value="4MP">4MP (2K Quad HD)</option>
-                    <option value="4K">4K (8 MP Ultra HD)</option>
-                  </select>
+                    className={selectDarkClass}
+                    options={[
+                      { value: "720p", label: "720p (1 MP)" },
+                      { value: "1080p", label: "1080p (2 MP)" },
+                      { value: "4MP", label: "4MP (2K)" },
+                      { value: "4K", label: "4K (8 MP)" },
+                    ]}
+                  />
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs">FPS</Label>
-                  <select
-                    value={group.fps}
-                    onChange={(e) =>
-                      updateGroup(idx, "fps", Number(e.target.value) as Fps)
+                  <Label className="text-[11px] text-zinc-400">FPS</Label>
+                  <SimpleSelect
+                    value={String(group.fps)}
+                    onValueChange={(val) =>
+                      updateGroup(idx, "fps", Number(val) as Fps)
                     }
-                    className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium"
-                  >
-                    <option value={15}>15 FPS</option>
-                    <option value={20}>20 FPS</option>
-                    <option value={30}>30 FPS</option>
-                  </select>
+                    className={selectDarkClass}
+                    options={[
+                      { value: "15", label: "15 FPS" },
+                      { value: "20", label: "20 FPS" },
+                      { value: "30", label: "30 FPS" },
+                    ]}
+                  />
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs">Codec</Label>
-                  <select
+                  <Label className="text-[11px] text-zinc-400">Codec</Label>
+                  <SimpleSelect
                     value={group.codec}
-                    onChange={(e) =>
-                      updateGroup(idx, "codec", e.target.value as Codec)
+                    onValueChange={(val) =>
+                      updateGroup(idx, "codec", val as Codec)
                     }
-                    className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium"
-                  >
-                    <option value="H.265+">H.265+ Smart Codec</option>
-                    <option value="H.265">H.265 Padrao</option>
-                    <option value="H.264">H.264 Legado</option>
-                  </select>
+                    className={selectDarkClass}
+                    options={[
+                      { value: "H.265+", label: "H.265+ Smart" },
+                      { value: "H.265", label: "H.265 Padrão" },
+                      { value: "H.264", label: "H.264 Legado" },
+                    ]}
+                  />
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs">Retenção (Dias)</Label>
+                  <Label className="text-[11px] text-zinc-400">
+                    Retenção (Dias)
+                  </Label>
                   <Input
                     type="number"
                     min={1}
@@ -517,31 +549,32 @@ export function SizingCalculatorWorkspace({
                         Math.max(1, Number(e.target.value) || 1)
                       )
                     }
-                    className="h-8 bg-white text-xs"
+                    className={`${inputDarkClass} tabular-nums`}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs">Cabeamento</Label>
-                  <select
+                  <Label className="text-[11px] text-zinc-400">
+                    Cabeamento
+                  </Label>
+                  <SimpleSelect
                     value={group.cabling_mode}
-                    onChange={(e) =>
-                      updateGroup(
-                        idx,
-                        "cabling_mode",
-                        e.target.value as CablingMode
-                      )
+                    onValueChange={(val) =>
+                      updateGroup(idx, "cabling_mode", val as CablingMode)
                     }
                     disabled={group.technology === "IP"}
-                    className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium disabled:opacity-60"
-                  >
-                    <option value="BALUN_UTP">UTP Cat5e + Balun</option>
-                    <option value="COAXIAL">Coaxial Bipolar 4mm</option>
-                  </select>
+                    className={selectDarkClass}
+                    options={[
+                      { value: "BALUN_UTP", label: "UTP + Balun" },
+                      { value: "COAXIAL", label: "Coaxial 4mm" },
+                    ]}
+                  />
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs">Distância Média (m)</Label>
+                  <Label className="text-[11px] text-zinc-400">
+                    Distância (m)
+                  </Label>
                   <Input
                     type="number"
                     min={1}
@@ -554,70 +587,112 @@ export function SizingCalculatorWorkspace({
                         Math.max(1, Number(e.target.value) || 1)
                       )
                     }
-                    className="h-8 bg-white text-xs"
+                    className={`${inputDarkClass} tabular-nums`}
                   />
                 </div>
               </div>
             </div>
           ))}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
+
+      {/* Empty Catalog Inline State */}
+      {isCatalogEmpty && (
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="size-9 rounded-lg border border-white/[0.08] bg-[#09090B] flex items-center justify-center shrink-0">
+              <PackageOpen className="size-4 text-zinc-400" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-zinc-100">
+                Catálogo sem equipamentos
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Para calcular o dimensionamento automático, cadastre equipamentos
+                (gravador, câmeras e HD) no catálogo da sua empresa.
+              </p>
+            </div>
+          </div>
+
+          <Link href="/catalog" className="shrink-0">
+            <Button
+              size="sm"
+              className="h-9 bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs"
+            >
+              Ir para o Catálogo
+            </Button>
+          </Link>
+        </div>
+      )}
+
+      {/* Inline Calculation Feedback */}
+      {calculationError && !isCatalogEmpty && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-5 flex items-start gap-3 text-xs text-amber-200">
+          <AlertTriangle className="size-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-medium text-amber-300">
+              Não foi possível dimensionar esta configuração
+            </div>
+            <p className="text-zinc-300">{calculationError}</p>
+          </div>
+        </div>
+      )}
 
       {/* Engineering Results */}
       {calculationResult && (
         <>
           {/* Voltage Drop Warning Banner */}
           {calculationResult.electrical.voltage_drop_warnings.length > 0 && (
-            <Card className="border-red-300 bg-red-50/70">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-bold text-red-900 flex items-center gap-2">
-                  <AlertTriangle className="size-4 text-red-600" />
-                  Alerta de Engenharia: Queda de Tensão Crítica Detectada (
-                  {"< 10.8V DC"})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
+            <div className="rounded-xl border border-red-500/30 bg-red-500/[0.06] p-5 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-red-400">
+                <AlertTriangle className="size-4 shrink-0" />
+                Alerta de Engenharia: Queda de Tensão Crítica Detectada ({"< "}
+                10.8V DC)
+              </div>
+              <div className="space-y-2">
                 {calculationResult.electrical.voltage_drop_warnings.map(
                   (warn, i) => (
                     <div
                       key={i}
-                      className="rounded-lg bg-white border border-red-200 p-3 text-xs space-y-1"
+                      className="rounded-lg border border-red-500/20 bg-[#09090B] p-3 text-xs space-y-1"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <strong className="text-red-900">
-                          {warn.group_label} ({warn.distance_meters}m •{" "}
+                        <span className="font-medium text-zinc-100">
+                          {warn.group_label} ({warn.distance_meters}m ·{" "}
                           {warn.cabling_mode})
-                        </strong>
-                        <Badge variant="destructive">
-                          Tensão na Câmera: {warn.voltage_at_load_volts.toFixed(2)}V
-                          (Queda ΔV = {warn.voltage_drop_volts.toFixed(2)}V)
-                        </Badge>
+                        </span>
+                        <span className="font-mono text-red-400 tabular-nums font-medium">
+                          Tensão na Câmera:{" "}
+                          {warn.voltage_at_load_volts.toFixed(2)}V (ΔV ={" "}
+                          {warn.voltage_drop_volts.toFixed(2)}V)
+                        </span>
                       </div>
-                      <p className="text-slate-700">{warn.recommendation_pt_br}</p>
+                      <p className="text-zinc-400">
+                        {warn.recommendation_pt_br}
+                      </p>
                     </div>
                   )
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           )}
 
           {/* 3-Card Technical Summary: Topology, Storage, Electrical */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Topology Card */}
-            <Card className="border-emerald-200">
-              <CardHeader className="pb-2">
-                <CardDescription className="flex items-center justify-between text-xs">
-                  <span>Topologia Intelbras MHDX / NVR</span>
-                  <Cpu className="size-4 text-emerald-600" />
-                </CardDescription>
-                <CardTitle className="text-lg font-bold text-slate-900">
-                  Gravador: {calculationResult.topology.selected_recorder_sku}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2.5 text-xs">
-                <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+            <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+              <div className="flex items-center justify-between text-xs text-zinc-400">
+                <span>Topologia MHDX / NVR</span>
+                <Cpu className="size-4 text-zinc-500" />
+              </div>
+              <div className="text-base font-semibold text-zinc-100 font-mono">
+                {calculationResult.topology.selected_recorder_sku}
+              </div>
+
+              <div className="space-y-2 text-xs">
+                <div className="w-full bg-zinc-800 rounded-full h-1.5 overflow-hidden">
                   <div
-                    className="bg-emerald-600 h-full transition-all"
+                    className="bg-zinc-200 h-full transition-all"
                     style={{
                       width: `${Math.min(
                         100,
@@ -626,352 +701,363 @@ export function SizingCalculatorWorkspace({
                     }}
                   />
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-zinc-400 tabular-nums">
                   <span>
                     Ocupação: {calculationResult.topology.total_cameras_count} /{" "}
                     {calculationResult.topology.total_supported_channels} canais
                   </span>
-                  <span className="font-semibold text-emerald-700">
+                  <span className="font-medium text-zinc-100">
                     {calculationResult.topology.channel_utilization_percent.toFixed(
                       0
                     )}
                     %
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-1 text-slate-700">
-                  <div className="rounded bg-slate-100 p-2">
-                    <span className="block text-[10px] text-slate-500">
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="rounded-lg border border-white/[0.06] bg-[#09090B] p-2.5">
+                    <span className="block text-[11px] text-zinc-500">
                       Portas BNC Usadas
                     </span>
-                    <strong>
+                    <span className="font-medium text-zinc-100 tabular-nums">
                       {calculationResult.topology.bnc_channels_used_by_analog} /{" "}
                       {calculationResult.topology.native_bnc_channels}
-                    </strong>
-                  </div>
-                  <div className="rounded bg-emerald-50 p-2">
-                    <span className="block text-[10px] text-emerald-700">
-                      BNC Convertidos p/ IP
                     </span>
-                    <strong className="text-emerald-900">
+                  </div>
+                  <div className="rounded-lg border border-white/[0.06] bg-[#09090B] p-2.5">
+                    <span className="block text-[11px] text-zinc-500">
+                      BNC p/ IP
+                    </span>
+                    <span className="font-medium text-zinc-100 tabular-nums">
                       {calculationResult.topology.bnc_channels_converted_to_ip}{" "}
                       canal(is)
-                    </strong>
+                    </span>
                   </div>
                 </div>
-                <p className="text-slate-500">
+                <p className="text-zinc-500 tabular-nums pt-1">
                   Banda de Entrada:{" "}
-                  <strong>
+                  <span className="text-zinc-200 font-medium">
                     {calculationResult.topology.total_incoming_bandwidth_mbps.toFixed(
                       1
                     )}{" "}
                     Mbps
-                  </strong>{" "}
+                  </span>{" "}
                   (Máx: {calculationResult.topology.max_incoming_bandwidth_mbps}{" "}
                   Mbps)
                 </p>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {/* Storage Card */}
-            <Card className="border-sky-200">
-              <CardHeader className="pb-2">
-                <CardDescription className="flex items-center justify-between text-xs">
-                  <span>Armazenamento 24x7 (WD Purple)</span>
-                  <HardDrive className="size-4 text-sky-600" />
-                </CardDescription>
-                <CardTitle className="text-lg font-bold text-slate-900">
-                  {calculationResult.storage.total_selected_tb} TB Alocados (
-                  {calculationResult.storage.sata_slots_used}x SATA)
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-xs text-slate-700">
+            <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+              <div className="flex items-center justify-between text-xs text-zinc-400">
+                <span>Armazenamento 24x7 (WD Purple)</span>
+                <HardDrive className="size-4 text-zinc-500" />
+              </div>
+              <div className="text-base font-semibold text-zinc-100 tabular-nums">
+                {calculationResult.storage.total_selected_tb} TB Alocados (
+                {calculationResult.storage.sata_slots_used}x SATA)
+              </div>
+
+              <div className="space-y-2 text-xs text-zinc-400">
                 <div className="flex justify-between">
-                  <span>Volume Bruto de Vídeo:</span>
-                  <strong>
+                  <span>Volume Bruto de Vídeo</span>
+                  <span className="text-zinc-100 font-medium tabular-nums">
                     {calculationResult.storage.raw_retention_gb.toFixed(1)} GB
-                  </strong>
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Com Margem de Formatação (+15%):</span>
-                  <strong>
+                  <span>Com Margem (+15%)</span>
+                  <span className="text-zinc-100 font-medium tabular-nums">
                     {calculationResult.storage.total_required_gb_with_margin.toFixed(
                       1
                     )}{" "}
-                    GB ({calculationResult.storage.required_nominal_tb} TB
-                    nominal)
-                  </strong>
+                    GB ({calculationResult.storage.required_nominal_tb} TB)
+                  </span>
                 </div>
-                <div className="pt-1 space-y-1">
+                <div className="pt-1 space-y-1.5">
                   {calculationResult.storage.selected_hdds.map((hdd) => (
                     <div
                       key={hdd.sku}
-                      className="flex items-center justify-between rounded bg-sky-50 px-2.5 py-1.5 text-sky-950"
+                      className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#09090B] px-3 py-2 text-zinc-200"
                     >
-                      <span className="font-medium">
+                      <span className="font-mono text-[11px]">
                         {hdd.quantity}x {hdd.sku} ({hdd.capacity_tb}TB)
                       </span>
-                      <strong>
+                      <span className="font-medium tabular-nums">
                         {formatCentsToBrl(hdd.total_sale_price_cents)}
-                      </strong>
+                      </span>
                     </div>
                   ))}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {/* Electrical & Cabling Card */}
-            <Card className="border-amber-200">
-              <CardHeader className="pb-2">
-                <CardDescription className="flex items-center justify-between text-xs">
-                  <span>Carga Elétrica 12V / PoE & Cabos</span>
-                  <Bolt className="size-4 text-amber-600" />
-                </CardDescription>
-                <CardTitle className="text-lg font-bold text-slate-900">
-                  {calculationResult.electrical.analog_required_current_amps_with_headroom.toFixed(
-                    2
-                  )}{" "}
-                  A (12V) •{" "}
-                  {calculationResult.electrical.ip_required_poe_watts_with_headroom.toFixed(
-                    1
-                  )}{" "}
-                  W (PoE)
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-xs text-slate-700">
+            <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-3">
+              <div className="flex items-center justify-between text-xs text-zinc-400">
+                <span>Carga Elétrica 12V / PoE & Cabos</span>
+                <Bolt className="size-4 text-zinc-500" />
+              </div>
+              <div className="text-base font-semibold text-zinc-100 tabular-nums">
+                {calculationResult.electrical.analog_required_current_amps_with_headroom.toFixed(
+                  2
+                )}{" "}
+                A (12V) ·{" "}
+                {calculationResult.electrical.ip_required_poe_watts_with_headroom.toFixed(
+                  1
+                )}{" "}
+                W (PoE)
+              </div>
+
+              <div className="space-y-2 text-xs text-zinc-400">
                 <div className="flex justify-between">
-                  <span>Corrente IR Ativo (+30% folga):</span>
-                  <strong>
+                  <span>Corrente IR Ativo (+30%)</span>
+                  <span className="text-zinc-100 font-medium tabular-nums">
                     {calculationResult.electrical.analog_required_current_amps_with_headroom.toFixed(
                       2
                     )}{" "}
                     A
-                  </strong>
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Orçamento PoE (+25% folga):</span>
-                  <strong>
+                  <span>Orçamento PoE (+25%)</span>
+                  <span className="text-zinc-100 font-medium tabular-nums">
                     {calculationResult.electrical.ip_required_poe_watts_with_headroom.toFixed(
                       1
                     )}{" "}
                     W
-                  </strong>
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Cabo UTP Cat5e (+15% folga):</span>
-                  <strong>
+                  <span>Cabo UTP Cat5e (+15%)</span>
+                  <span className="text-zinc-100 font-medium tabular-nums">
                     {calculationResult.electrical.utp_cable_meters_with_slack}m (
                     {calculationResult.electrical.utp_cable_boxes_305m} cx 305m)
-                  </strong>
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Cabo Coaxial 4mm (+15% folga):</span>
-                  <strong>
+                  <span>Cabo Coaxial 4mm (+15%)</span>
+                  <span className="text-zinc-100 font-medium tabular-nums">
                     {
                       calculationResult.electrical
                         .coaxial_cable_meters_with_slack
                     }
                     m ({calculationResult.electrical.coaxial_cable_rolls_100m}{" "}
                     rl 100m)
-                  </strong>
+                  </span>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           </div>
 
           {/* Auto-Derived BOM Table & 1-Click Proposal Creation */}
-          <Card>
-            <CardHeader className="pb-3 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <CardTitle className="text-base font-bold flex items-center gap-2">
-                  <Network className="size-4 text-emerald-600" />
-                  2. Lista de Materiais Auto-Derivada (BOM) & Fechamento Comercial
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Inclui gravador, HDs WD Purple, câmeras, fontes MCM/switches
-                  PoE, baluns XBP 502, conectores BNC/P4/RJ45, caixas VBOX 1100E,
-                  cabos e pontos de mão de obra.
-                </CardDescription>
+                <h2 className="text-sm font-semibold text-zinc-100">
+                  2. Lista de Materiais (BOM) & Fechamento Comercial
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Inclui gravador, HDs, câmeras, fontes, switches PoE, baluns,
+                  conectores, cabos e mão de obra.
+                </p>
               </div>
 
               {/* Financial Summary Banner */}
-              <div className="flex flex-wrap items-center gap-3 bg-slate-900 text-white px-4 py-2.5 rounded-xl">
+              <div className="flex flex-wrap items-center gap-4 rounded-lg border border-white/[0.08] bg-[#09090B] px-4 py-2.5">
                 {isSizingOwnerResponse(calculationResult) && (
                   <>
                     <div>
-                      <span className="text-[10px] text-slate-400 block uppercase">
-                        Custo Total (Owner)
+                      <span className="text-[10px] text-zinc-500 block uppercase tracking-wider">
+                        Custo Total
                       </span>
-                      <span className="text-sm font-semibold text-slate-200">
+                      <span className="text-sm font-medium text-zinc-200 tabular-nums">
                         {formatCentsToBrl(calculationResult.total_cost_cents)}
                       </span>
                     </div>
-                    <div className="h-6 w-px bg-slate-700" />
+                    <div className="h-6 w-px bg-white/[0.08]" />
                     <div>
-                      <span className="text-[10px] text-emerald-400 block uppercase">
+                      <span className="text-[10px] text-zinc-500 block uppercase tracking-wider">
                         Margem Bruta
                       </span>
-                      <span className="text-sm font-bold text-emerald-400">
+                      <span className="text-sm font-medium text-emerald-400 tabular-nums">
                         {Number(calculationResult.margin_percent).toFixed(2)}%
                       </span>
                     </div>
-                    <div className="h-6 w-px bg-slate-700" />
+                    <div className="h-6 w-px bg-white/[0.08]" />
                   </>
                 )}
                 <div>
-                  <span className="text-[10px] text-amber-300 block uppercase">
+                  <span className="text-[10px] text-zinc-500 block uppercase tracking-wider">
                     Preço Total de Venda
                   </span>
-                  <span className="text-lg font-bold text-white">
+                  <span className="text-base font-semibold text-zinc-100 tabular-nums">
                     {formatCentsToBrl(calculationResult.total_sale_cents)}
                   </span>
                 </div>
               </div>
-            </CardHeader>
+            </div>
 
-            <CardContent className="space-y-6">
-              <div className="rounded-lg border border-slate-200 overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-slate-50">
-                      <TableHead>SKU</TableHead>
-                      <TableHead>Equipamento / Material (PT-BR)</TableHead>
-                      <TableHead>Categoria</TableHead>
-                      <TableHead className="text-center">Estoque Disp.</TableHead>
-                      <TableHead className="text-right">Qtd.</TableHead>
-                      {isOwner && (
-                        <TableHead className="text-right">Custo Unit.</TableHead>
-                      )}
-                      <TableHead className="text-right">Venda Unit.</TableHead>
-                      <TableHead className="text-right">Subtotal Venda</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {calculationResult.bom_items.map((line) => (
-                      <TableRow key={`${line.role}-${line.sku}`}>
-                        <TableCell className="font-mono text-xs font-semibold">
-                          {line.sku}
-                        </TableCell>
-                        <TableCell>
-                          <div className="font-medium text-xs text-slate-900">
-                            {line.name_pt_br}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {line.notes_pt_br}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          <Badge variant="outline" className="text-[10px]">
-                            {CATEGORY_LABELS_PT_BR[line.category]}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-center text-xs">
-                          <Badge
-                            variant="outline"
-                            className={
+            <div className="rounded-lg border border-white/[0.06] overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-[#09090B] border-white/[0.06] hover:bg-[#09090B]">
+                    <TableHead className="text-xs text-zinc-400">SKU</TableHead>
+                    <TableHead className="text-xs text-zinc-400">
+                      Equipamento / Material
+                    </TableHead>
+                    <TableHead className="text-xs text-zinc-400">
+                      Categoria
+                    </TableHead>
+                    <TableHead className="text-center text-xs text-zinc-400">
+                      Estoque
+                    </TableHead>
+                    <TableHead className="text-right text-xs text-zinc-400">
+                      Qtd.
+                    </TableHead>
+                    {isOwner && (
+                      <TableHead className="text-right text-xs text-zinc-400">
+                        Custo Unit.
+                      </TableHead>
+                    )}
+                    <TableHead className="text-right text-xs text-zinc-400">
+                      Venda Unit.
+                    </TableHead>
+                    <TableHead className="text-right text-xs text-zinc-400">
+                      Subtotal
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-white/[0.06]">
+                  {calculationResult.bom_items.map((line) => (
+                    <TableRow
+                      key={`${line.role}-${line.sku}`}
+                      className="border-white/[0.06] hover:bg-white/[0.02]"
+                    >
+                      <TableCell className="font-mono text-xs font-medium text-zinc-200">
+                        {line.sku}
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium text-xs text-zinc-100">
+                          {line.name_pt_br}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          {line.notes_pt_br}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs text-zinc-400">
+                        {CATEGORY_LABELS_PT_BR[line.category]}
+                      </TableCell>
+                      <TableCell className="text-center text-xs">
+                        <span
+                          className={`inline-flex items-center gap-1.5 tabular-nums font-medium ${
+                            line.available_stock_quantity >= line.quantity
+                              ? "text-emerald-400"
+                              : "text-red-400"
+                          }`}
+                        >
+                          <span
+                            className={`size-1.5 rounded-full ${
                               line.available_stock_quantity >= line.quantity
-                                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                : "bg-red-50 text-red-800 border-red-200"
-                            }
-                          >
-                            {line.available_stock_quantity} un.
-                          </Badge>
+                                ? "bg-emerald-400"
+                                : "bg-red-400"
+                            }`}
+                          />
+                          {line.available_stock_quantity} un.
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right font-medium text-xs text-zinc-100 tabular-nums">
+                        {line.quantity}
+                      </TableCell>
+                      {isOwner && (
+                        <TableCell className="text-right text-xs text-zinc-400 tabular-nums">
+                          {isSizingBomOwnerLine(line)
+                            ? formatCentsToBrl(line.unit_cost_cents)
+                            : "—"}
                         </TableCell>
-                        <TableCell className="text-right font-bold text-xs">
-                          {line.quantity}
-                        </TableCell>
-                        {isOwner && (
-                          <TableCell className="text-right text-xs text-slate-500">
-                            {isSizingBomOwnerLine(line)
-                              ? formatCentsToBrl(line.unit_cost_cents)
-                              : "—"}
-                          </TableCell>
-                        )}
-                        <TableCell className="text-right text-xs">
-                          {formatCentsToBrl(line.unit_sale_cents)}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold text-xs text-slate-900">
-                          {formatCentsToBrl(line.line_total_sale_cents)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                      )}
+                      <TableCell className="text-right text-xs text-zinc-300 tabular-nums">
+                        {formatCentsToBrl(line.unit_sale_cents)}
+                      </TableCell>
+                      <TableCell className="text-right font-medium text-xs text-zinc-100 tabular-nums">
+                        {formatCentsToBrl(line.line_total_sale_cents)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
 
-              {/* Action Bar: Create Quote from Sizing */}
-              <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-4 flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 max-w-xl">
-                  <div className="space-y-1">
-                    <Label className="text-xs font-semibold text-slate-800">
-                      Cliente Destinatário da Proposta
-                    </Label>
-                    <select
-                      value={activeCustomerId}
-                      onChange={(e) => setSelectedCustomerId(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium"
-                    >
-                      {(customersQuery.data ?? []).map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.document_cpf_cnpj})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-xs font-semibold text-slate-800">
-                      Validade Comercial (Dias)
-                    </Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={180}
-                      value={validDays}
-                      onChange={(e) =>
-                        setValidDays(Math.max(1, Number(e.target.value) || 15))
-                      }
-                      className="h-9 bg-white text-xs"
-                    />
-                  </div>
+            {/* Action Bar: Create Quote from Sizing */}
+            <div className="rounded-lg border border-white/[0.08] bg-[#09090B] p-4 flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 max-w-xl">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-zinc-300">
+                    Cliente Destinatário
+                  </Label>
+                  <SimpleSelect
+                    value={activeCustomerId}
+                    onValueChange={setSelectedCustomerId}
+                    className="h-9 bg-[#111113]"
+                    options={(customersQuery.data ?? []).map((c) => ({
+                      value: c.id,
+                      label: `${c.name} (${c.document_cpf_cnpj})`,
+                    }))}
+                  />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {mode === "standalone" && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleOpenInQuoteBuilder}
-                      className="gap-1.5"
-                    >
-                      <FilePlus2 className="size-4" />
-                      Personalizar no Construtor (/quotes/new)
-                    </Button>
-                  )}
-
-                  {isOwner ? (
-                    <Button
-                      type="button"
-                      disabled={
-                        createQuoteMutation.isPending || !activeCustomerId
-                      }
-                      onClick={() => createQuoteMutation.mutate()}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 h-9"
-                    >
-                      <CheckCircle2 className="size-4" />
-                      {createQuoteMutation.isPending
-                        ? "Emitindo Orçamento..."
-                        : "Criar Orçamento a partir do Dimensionamento"}
-                    </Button>
-                  ) : (
-                    <Badge variant="outline" className="py-1.5 px-3">
-                      Alterne para a persona Proprietário (Owner) no topo para
-                      emitir propostas comerciais
-                    </Badge>
-                  )}
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-zinc-300">
+                    Validade Comercial (Dias)
+                  </Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={validDays}
+                    onChange={(e) =>
+                      setValidDays(Math.max(1, Number(e.target.value) || 15))
+                    }
+                    className="h-9 bg-[#111113] border-white/[0.1] text-xs text-zinc-100 tabular-nums focus-visible:border-zinc-400 focus-visible:ring-0"
+                  />
                 </div>
               </div>
-            </CardContent>
-          </Card>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {mode === "standalone" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleOpenInQuoteBuilder}
+                    className="gap-1.5 h-9 border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs"
+                  >
+                    <FilePlus2 className="size-3.5" />
+                    Personalizar no Construtor
+                  </Button>
+                )}
+
+                {isOwner ? (
+                  <Button
+                    type="button"
+                    disabled={
+                      createQuoteMutation.isPending || !activeCustomerId
+                    }
+                    onClick={() => createQuoteMutation.mutate()}
+                    className="bg-zinc-100 hover:bg-white text-zinc-950 font-medium gap-1.5 h-9 text-xs"
+                  >
+                    <CheckCircle2 className="size-3.5" />
+                    {createQuoteMutation.isPending
+                      ? "Emitindo Orçamento..."
+                      : "Criar Orçamento a partir do Dimensionamento"}
+                  </Button>
+                ) : (
+                  <span className="text-xs text-zinc-400 px-3 py-1.5 rounded-lg border border-white/[0.06] bg-[#111113]">
+                    Acesso restrito ao Proprietário para emitir propostas
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
         </>
       )}
     </div>

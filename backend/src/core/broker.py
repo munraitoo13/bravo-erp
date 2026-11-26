@@ -18,7 +18,12 @@ def _create_broker() -> AsyncBroker:
     result_backend: RedisAsyncResultBackend[object] = RedisAsyncResultBackend(
         redis_url=_settings.redis_url,
     )
-    return ListQueueBroker(url=_settings.redis_url).with_result_backend(result_backend)
+    return ListQueueBroker(
+        url=_settings.redis_url,
+        socket_timeout=None,
+        socket_connect_timeout=5,
+        health_check_interval=30,
+    ).with_result_backend(result_backend)
 
 
 broker: AsyncBroker = _create_broker()

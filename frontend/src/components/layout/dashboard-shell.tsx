@@ -1,24 +1,23 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Building2,
   Calculator,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
-  ExternalLink,
-  FileSpreadsheet,
-  HardHat,
+  FileText,
   LayoutDashboard,
   LogOut,
+  Menu,
   Package,
-  RefreshCw,
+  RotateCcw,
+  Shield,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/lib/auth-context";
 import { ROLE_LABELS_PT_BR } from "@/lib/formatters";
 
@@ -29,12 +28,12 @@ interface NavItem {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/dashboard", label: "Painel Executivo", icon: LayoutDashboard },
-  { href: "/sizing", label: "Dimensionamento CFTV", icon: Calculator },
-  { href: "/quotes", label: "Propostas & Orçamentos", icon: FileSpreadsheet },
+  { href: "/dashboard", label: "Painel", icon: LayoutDashboard },
+  { href: "/sizing", label: "Dimensionamento", icon: Calculator },
+  { href: "/quotes", label: "Propostas", icon: FileText },
   { href: "/work-orders", label: "Ordens de Serviço", icon: ClipboardList },
-  { href: "/vault", label: "Cofre de S/N & Garantias", icon: ShieldCheck },
-  { href: "/catalog", label: "Catálogo & Estoque", icon: Package },
+  { href: "/vault", label: "Garantias", icon: ShieldCheck },
+  { href: "/catalog", label: "Catálogo", icon: Package },
 ];
 
 export function DashboardShell({
@@ -53,9 +52,10 @@ export function DashboardShell({
     logout,
   } = useAuth();
 
+  const [mobileOpen, setMobileOpen] = useState<boolean>(false);
+  const [demoOpen, setDemoOpen] = useState<boolean>(false);
   const autoBootTriggered = useRef(false);
 
-  // Zero-friction Recruiter Demo auto-session if someone navigates directly to a dashboard route unauthenticated
   useEffect(() => {
     if (!isLoading && !user && !isSwitchingDemo && !autoBootTriggered.current) {
       autoBootTriggered.current = true;
@@ -64,199 +64,199 @@ export function DashboardShell({
   }, [isLoading, user, isSwitchingDemo, loginWithDemoPersona]);
 
   const currentRole = user?.role ?? "OWNER";
+  const isDemoOrg = Boolean(organization?.is_demo);
 
-  return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      {/* Top 1-Click Recruiter Demo Persona Switcher Banner */}
-      <div className="bg-slate-950 text-slate-100 border-b border-slate-800 px-3 sm:px-6 py-2">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs">
-            <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-400/30 gap-1">
-              <Sparkles className="size-3" />
-              Modo Recruiter Demo
-            </Badge>
-            <span className="hidden md:inline text-slate-400">
-              Alterne instantaneamente entre as personas para testar RBAC,
-              aprovação pública e execução de O.S.:
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-[#0B0B0D] text-zinc-100">
+      {/* Brand Header */}
+      <div className="h-16 px-5 flex items-center gap-3 border-b border-white/[0.06] shrink-0">
+        <Link
+          href="/dashboard"
+          onClick={() => setMobileOpen(false)}
+          className="flex items-center gap-3 min-w-0 flex-1"
+        >
+          <div className="size-7 shrink-0 rounded-md border border-white/[0.12] bg-zinc-900 flex items-center justify-center text-zinc-100">
+            <Shield className="size-3.5" />
+          </div>
+          <div className="min-w-0 flex-1 leading-tight">
+            <span className="block text-sm font-semibold tracking-tight text-zinc-50">
+              Bravo
+            </span>
+            <span className="block text-[11px] text-zinc-500 truncate">
+              {organization?.name ?? "Carregando..."}
             </span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              type="button"
-              size="xs"
-              variant={currentRole === "OWNER" ? "default" : "outline"}
-              disabled={isSwitchingDemo}
-              onClick={() =>
-                void loginWithDemoPersona("OWNER", { redirect: false })
-              }
-              className={
-                currentRole === "OWNER"
-                  ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold"
-                  : "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
-              }
-            >
-              <Building2 className="size-3 mr-1" />
-              Proprietário (Owner)
-            </Button>
-
-            <Button
-              type="button"
-              size="xs"
-              variant={currentRole === "TECHNICIAN" ? "default" : "outline"}
-              disabled={isSwitchingDemo}
-              onClick={() =>
-                void loginWithDemoPersona("TECHNICIAN", { redirect: false })
-              }
-              className={
-                currentRole === "TECHNICIAN"
-                  ? "bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold"
-                  : "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
-              }
-            >
-              <HardHat className="size-3 mr-1" />
-              Técnico de Campo
-            </Button>
-
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={isSwitchingDemo}
-              onClick={() =>
-                void loginWithDemoPersona("PUBLIC_CLIENT", { redirect: true })
-              }
-              className="border-amber-500/50 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
-            >
-              <ExternalLink className="size-3 mr-1" />
-              Link Público do Cliente
-            </Button>
-
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={isSwitchingDemo}
-              onClick={() => void resetDemoData()}
-              className="border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800"
-            >
-              <RefreshCw
-                className={`size-3 mr-1 ${isSwitchingDemo ? "animate-spin" : ""}`}
-              />
-              Restaurar Demo
-            </Button>
-          </div>
-        </div>
+        </Link>
       </div>
 
-      {/* Main Navigation Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <Link href="/dashboard" className="flex items-center gap-2.5">
-              <div className="size-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold shadow-xs">
-                <ShieldCheck className="size-5" />
-              </div>
-              <div className="leading-tight">
-                <span className="font-bold text-sm tracking-tight text-slate-900 block">
-                  BRAVO ERP
-                </span>
-                <span className="text-[11px] text-slate-500 block">
-                  {organization?.name ?? "Bravo Segurança Eletrônica Ltda"}
-                </span>
-              </div>
+      {/* Navigation */}
+      <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            pathname === item.href || pathname.startsWith(`${item.href}/`);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setMobileOpen(false)}
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                isActive
+                  ? "bg-white/[0.07] text-zinc-50"
+                  : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.03]"
+              }`}
+            >
+              <Icon className="size-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
             </Link>
+          );
+        })}
+      </nav>
 
-            <nav className="hidden lg:flex items-center gap-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive =
-                  pathname === item.href ||
-                  pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                      isActive
-                        ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                    }`}
-                  >
-                    <Icon className="size-3.5" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
+      {/* Quiet Demo Switcher (Demo Org Only) */}
+      {isDemoOrg && (
+        <div className="px-3 pb-2">
+          <div className="rounded-lg border border-white/[0.07] bg-[#111113]">
+            <button
+              type="button"
+              onClick={() => setDemoOpen((prev) => !prev)}
+              className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors"
+            >
+              <span>Modo demonstração</span>
+              {demoOpen ? (
+                <ChevronDown className="size-3.5 shrink-0" />
+              ) : (
+                <ChevronUp className="size-3.5 shrink-0" />
+              )}
+            </button>
 
-          <div className="flex items-center gap-2.5">
-            {user && (
-              <div className="hidden sm:flex items-center gap-2 text-right">
-                <div>
-                  <p className="text-xs font-semibold text-slate-900 leading-none">
-                    {user.full_name}
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    {ROLE_LABELS_PT_BR[user.role]}
-                  </p>
-                </div>
-                <Badge
-                  variant="outline"
-                  className={
-                    user.role === "OWNER"
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-300"
-                      : "bg-sky-50 text-sky-700 border-sky-300"
+            {demoOpen && (
+              <div className="px-2 pb-2 pt-1 border-t border-white/[0.06] space-y-1">
+                <button
+                  type="button"
+                  disabled={isSwitchingDemo}
+                  onClick={() =>
+                    void loginWithDemoPersona("OWNER", { redirect: false })
                   }
+                  className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                    currentRole === "OWNER"
+                      ? "bg-white/[0.08] text-zinc-50 font-medium"
+                      : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.03]"
+                  }`}
                 >
-                  {user.role === "OWNER" ? "OWNER (Com Margem)" : "TÉCNICO (Sem Custo)"}
-                </Badge>
+                  Proprietário
+                </button>
+                <button
+                  type="button"
+                  disabled={isSwitchingDemo}
+                  onClick={() =>
+                    void loginWithDemoPersona("TECHNICIAN", { redirect: false })
+                  }
+                  className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                    currentRole === "TECHNICIAN"
+                      ? "bg-white/[0.08] text-zinc-50 font-medium"
+                      : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.03]"
+                  }`}
+                >
+                  Técnico de campo
+                </button>
+                <button
+                  type="button"
+                  disabled={isSwitchingDemo}
+                  onClick={() =>
+                    void loginWithDemoPersona("PUBLIC_CLIENT", { redirect: true })
+                  }
+                  className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.03] transition-colors"
+                >
+                  Proposta pública
+                </button>
+                <button
+                  type="button"
+                  disabled={isSwitchingDemo}
+                  onClick={() => void resetDemoData()}
+                  className="w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.03] transition-colors"
+                >
+                  <RotateCcw
+                    className={`size-3 shrink-0 ${isSwitchingDemo ? "animate-spin" : ""}`}
+                  />
+                  <span>Restaurar dados</span>
+                </button>
               </div>
             )}
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={logout}
-              title="Encerrar sessão"
-              className="text-slate-600 hover:text-slate-900"
-            >
-              <LogOut className="size-4 mr-1" />
-              <span className="hidden sm:inline">Sair</span>
-            </Button>
           </div>
         </div>
+      )}
 
-        {/* Mobile / Tablet Horizontal Scroll Nav */}
-        <div className="lg:hidden border-t border-slate-100 px-3 py-1.5 flex items-center gap-1 overflow-x-auto">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap ${
-                  isActive
-                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                <Icon className="size-3.5" />
-                {item.label}
-              </Link>
-            );
-          })}
+      {/* Account Footer */}
+      <div className="p-3 border-t border-white/[0.06] shrink-0">
+        <div className="flex items-center justify-between gap-2 px-2 py-1">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-zinc-200 truncate">
+              {user?.full_name ?? "Carregando..."}
+            </p>
+            <p className="text-[11px] text-zinc-500 truncate">
+              {user ? ROLE_LABELS_PT_BR[user.role] : "Sessão"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            title="Sair"
+            aria-label="Sair"
+            className="size-8 shrink-0 rounded-md flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] transition-colors"
+          >
+            <LogOut className="size-4" />
+          </button>
         </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#09090B] text-zinc-100">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 border-r border-white/[0.08] sticky top-0 h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Top Bar */}
+      <header className="lg:hidden sticky top-0 z-30 h-14 px-4 border-b border-white/[0.08] bg-[#09090B]/95 backdrop-blur flex items-center justify-between gap-3">
+        <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
+          <div className="size-7 shrink-0 rounded-md border border-white/[0.12] bg-zinc-900 flex items-center justify-center text-zinc-100">
+            <Shield className="size-3.5" />
+          </div>
+          <span className="text-sm font-semibold tracking-tight text-zinc-50 truncate">
+            Bravo
+          </span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Abrir menu"
+          className="size-9 shrink-0 rounded-lg border border-white/[0.08] bg-[#111113] flex items-center justify-center text-zinc-300 hover:text-white"
+        >
+          <Menu className="size-4" />
+        </button>
       </header>
 
-      {/* Page Body */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6">
-        {children}
-      </main>
+      {/* Mobile Drawer */}
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent
+          side="left"
+          className="w-64 p-0 bg-[#0B0B0D] border-r border-white/[0.08]"
+        >
+          <SheetTitle className="sr-only">Menu de navegação</SheetTitle>
+          {sidebarContent}
+        </SheetContent>
+      </Sheet>
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0">
+        <main className="max-w-6xl w-full mx-auto px-5 sm:px-8 lg:px-10 py-8 lg:py-10">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

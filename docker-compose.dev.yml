@@ -121,7 +121,7 @@ services:
       dockerfile: Dockerfile.dev
     container_name: bravo-erp-worker
     restart: unless-stopped
-    command: ["uv", "run", "taskiq", "worker", "src.worker:broker", "--fs-discover", "--reload", "--reload-dir", "/app/src"]
+    command: ["uv", "run", "taskiq", "worker", "src.worker:broker", "--reload", "--reload-dir", "/app/src"]
     depends_on:
       postgres:
         condition: service_healthy

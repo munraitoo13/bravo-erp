@@ -3,23 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Camera,
-  CheckCircle2,
-  HardHat,
-  QrCode,
-  ShieldCheck,
-  Wrench,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Camera, CheckCircle2, QrCode, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SimpleSelect } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workOrdersApi } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -28,6 +14,19 @@ import {
   formatDatePtBr,
 } from "@/lib/formatters";
 import type { WorkOrderStatus } from "@/types/api";
+
+function getStatusIndicator(status: WorkOrderStatus): {
+  readonly dotClass: string;
+  readonly textClass: string;
+} {
+  if (status === "COMPLETED") {
+    return { dotClass: "bg-emerald-400", textClass: "text-emerald-400" };
+  }
+  if (status === "IN_FIELD") {
+    return { dotClass: "bg-sky-400", textClass: "text-sky-400" };
+  }
+  return { dotClass: "bg-amber-400", textClass: "text-amber-400" };
+}
 
 export default function WorkOrdersListPage(): React.JSX.Element {
   const { user } = useAuth();
@@ -47,44 +46,42 @@ export default function WorkOrdersListPage(): React.JSX.Element {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-            <HardHat className="size-6 text-sky-600" />
-            Ordens de Serviço de Campo (Mobile-First)
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">
+            Ordens de Serviço
           </h1>
-          <p className="text-sm text-slate-600">
-            Execução técnica de instalações CFTV: checklist operacional, upload
-            de fotos no MinIO e Cofre de Números de Série obrigatório.
+          <p className="text-sm text-zinc-400">
+            Execução em campo, evidências fotográficas e registro de números de
+            série.
           </p>
         </div>
 
-        <select
+        <SimpleSelect
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium"
-        >
-          <option value="ALL">Todos os Status de O.S.</option>
-          {(
-            Object.keys(WORK_ORDER_STATUS_LABELS_PT_BR) as WorkOrderStatus[]
-          ).map((st) => (
-            <option key={st} value={st}>
-              {WORK_ORDER_STATUS_LABELS_PT_BR[st]}
-            </option>
-          ))}
-        </select>
+          onValueChange={setStatusFilter}
+          align="end"
+          className="w-52 h-9 bg-[#09090B]"
+          options={[
+            { value: "ALL", label: "Todos os Status de O.S." },
+            ...(
+              Object.keys(WORK_ORDER_STATUS_LABELS_PT_BR) as WorkOrderStatus[]
+            ).map((st) => ({
+              value: st,
+              label: WORK_ORDER_STATUS_LABELS_PT_BR[st],
+            })),
+          ]}
+        />
       </div>
 
       {workOrdersQuery.isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Skeleton className="h-48 w-full" />
-          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-48 w-full rounded-xl bg-zinc-900" />
+          <Skeleton className="h-48 w-full rounded-xl bg-zinc-900" />
         </div>
       ) : workOrders.length === 0 ? (
-        <Card>
-          <CardContent className="py-10 text-center text-xs text-slate-500">
-            Nenhuma Ordem de Serviço encontrada. Aprove uma proposta comercial
-            para gerar uma O.S. automaticamente.
-          </CardContent>
-        </Card>
+        <div className="rounded-xl border border-white/[0.08] bg-[#111113] py-12 px-6 text-center text-xs text-zinc-400">
+          Nenhuma Ordem de Serviço encontrada. Aprove uma proposta comercial para
+          gerar uma O.S. automaticamente.
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {workOrders.map((wo) => {
@@ -100,115 +97,116 @@ export default function WorkOrdersListPage(): React.JSX.Element {
               (acc, r) => acc + r.registered_quantity,
               0
             );
+            const statusStyle = getStatusIndicator(wo.status);
 
             return (
-              <Card
+              <div
                 key={wo.id}
-                className="border-slate-200 hover:border-sky-300 transition-colors flex flex-col justify-between"
+                className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 flex flex-col justify-between gap-4 hover:border-white/[0.14] transition-colors"
               >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <CardTitle className="text-base font-bold text-slate-900">
-                        {wo.customer.name}
-                      </CardTitle>
-                      <CardDescription className="text-xs">
-                        Técnico:{" "}
-                        <strong>
-                          {wo.assigned_technician_name ?? "Equipe Técnica Bravo"}
-                        </strong>{" "}
-                        • WhatsApp: {wo.customer.phone_whatsapp}
-                      </CardDescription>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={
-                        wo.status === "COMPLETED"
-                          ? "bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold"
-                          : wo.status === "IN_FIELD"
-                            ? "bg-sky-50 text-sky-800 border-sky-200 font-semibold"
-                            : "bg-amber-50 text-amber-800 border-amber-200"
-                      }
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-zinc-100 truncate">
+                      {wo.customer.name}
+                    </h2>
+                    <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                      Técnico:{" "}
+                      <span className="text-zinc-200 font-medium">
+                        {wo.assigned_technician_name ?? "Equipe Técnica Bravo"}
+                      </span>{" "}
+                      · WhatsApp: {wo.customer.phone_whatsapp}
+                    </p>
+                  </div>
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-xs font-medium shrink-0 ${statusStyle.textClass}`}
+                  >
+                    <span
+                      className={`size-1.5 rounded-full ${statusStyle.dotClass}`}
+                    />
+                    {WORK_ORDER_STATUS_LABELS_PT_BR[wo.status]}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div className="rounded-lg border border-white/[0.06] bg-[#09090B] p-2.5 text-center">
+                    <span className="text-[11px] text-zinc-500 block">
+                      Checklist
+                    </span>
+                    <span className="text-xs font-medium text-zinc-100 tabular-nums mt-0.5 block">
+                      {checkedCount} / {totalSteps}
+                    </span>
+                  </div>
+
+                  <div className="rounded-lg border border-white/[0.06] bg-[#09090B] p-2.5 text-center">
+                    <span className="text-[11px] text-zinc-500 block">
+                      Fotos
+                    </span>
+                    <span className="text-xs font-medium text-zinc-100 tabular-nums mt-0.5 flex items-center justify-center gap-1">
+                      <Camera className="size-3 text-zinc-400" />
+                      {wo.installation_photos_keys.length}
+                    </span>
+                  </div>
+
+                  <div className="rounded-lg border border-white/[0.06] bg-[#09090B] p-2.5 text-center">
+                    <span className="text-[11px] text-zinc-500 block">
+                      Números de Série
+                    </span>
+                    <span className="text-xs font-medium text-zinc-100 tabular-nums mt-0.5 flex items-center justify-center gap-1">
+                      <QrCode className="size-3 text-zinc-400" />
+                      {totalRegisteredSerials} / {totalRequiredSerials}
+                    </span>
+                  </div>
+                </div>
+
+                {wo.warranty_expires_at && (
+                  <div className="rounded-lg border border-white/[0.06] bg-[#09090B] px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
+                      <ShieldCheck className="size-3.5 shrink-0" />
+                      Garantia ativa até{" "}
+                      {formatDatePtBr(wo.warranty_expires_at)}
+                    </span>
+                    {wo.cloud_p2p_id && (
+                      <code className="text-[11px] font-mono text-zinc-400">
+                        {wo.cloud_p2p_id}
+                      </code>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-3 border-t border-white/[0.06]">
+                  <Link href={`/quotes/${wo.quote_id}`}>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="text-xs text-zinc-400 hover:text-zinc-100 hover:bg-transparent px-0"
                     >
-                      {WORK_ORDER_STATUS_LABELS_PT_BR[wo.status]}
-                    </Badge>
-                  </div>
-                </CardHeader>
+                      Ver Proposta Origem
+                    </Button>
+                  </Link>
 
-                <CardContent className="space-y-4">
-                  {/* Progress Badges */}
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-center">
-                      <span className="text-[10px] text-slate-500 block">
-                        Checklist
-                      </span>
-                      <strong className="text-slate-900">
-                        {checkedCount} / {totalSteps}
-                      </strong>
-                    </div>
-
-                    <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-center">
-                      <span className="text-[10px] text-slate-500 block">
-                        Fotos MinIO
-                      </span>
-                      <strong className="text-slate-900 flex items-center justify-center gap-1">
-                        <Camera className="size-3 text-sky-600" />
-                        {wo.installation_photos_keys.length}
-                      </strong>
-                    </div>
-
-                    <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-center">
-                      <span className="text-[10px] text-slate-500 block">
-                        Cofre de S/N
-                      </span>
-                      <strong className="text-slate-900 flex items-center justify-center gap-1">
-                        <QrCode className="size-3 text-emerald-600" />
-                        {totalRegisteredSerials} / {totalRequiredSerials}
-                      </strong>
-                    </div>
-                  </div>
-
-                  {wo.warranty_expires_at && (
-                    <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 font-medium">
-                        <ShieldCheck className="size-3.5" />
-                        Garantia ativa até{" "}
-                        {formatDatePtBr(wo.warranty_expires_at)}
-                      </span>
-                      {wo.cloud_p2p_id && (
-                        <code className="text-[11px]">{wo.cloud_p2p_id}</code>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                    <Link href={`/quotes/${wo.quote_id}`}>
-                      <Button variant="ghost" size="xs" className="text-xs">
-                        Ver Proposta Origem
-                      </Button>
-                    </Link>
-
-                    <Link href={`/work-orders/${wo.id}`}>
+                  <Link href={`/work-orders/${wo.id}`}>
+                    {wo.status === "COMPLETED" ? (
                       <Button
                         size="sm"
-                        className="bg-slate-900 hover:bg-slate-800 text-white gap-1.5"
+                        variant="outline"
+                        className="h-8 border-white/[0.1] bg-[#09090B] text-zinc-200 hover:bg-zinc-900 hover:text-white gap-1.5 text-xs"
                       >
-                        {wo.status === "COMPLETED" ? (
-                          <>
-                            <CheckCircle2 className="size-4 text-emerald-400" />
-                            Inspecionar O.S. Concluída
-                          </>
-                        ) : (
-                          <>
-                            <Wrench className="size-4 text-sky-400" />
-                            Abrir Execução em Campo
-                          </>
-                        )}
+                        <CheckCircle2 className="size-3.5 text-emerald-400" />
+                        Inspecionar O.S.
                       </Button>
-                    </Link>
-                  </div>
-                </CardContent>
-              </Card>
+                    ) : (
+                      <Button
+                        size="sm"
+                        className="h-8 bg-zinc-100 hover:bg-white text-zinc-950 font-medium gap-1.5 text-xs"
+                      >
+                        <Wrench className="size-3.5" />
+                        Abrir Execução
+                      </Button>
+                    )}
+                  </Link>
+                </div>
+              </div>
             );
           })}
         </div>

@@ -8,25 +8,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-  ArrowLeft,
-  Calculator,
-  CheckCircle2,
-  Plus,
-  Trash2,
-  UserPlus,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SimpleSelect } from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -48,6 +34,12 @@ import {
 } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { CATEGORY_LABELS_PT_BR, formatCentsToBrl } from "@/lib/formatters";
+import {
+  formatBrPhone,
+  formatCpfCnpj,
+  isValidBrPhone,
+  isValidCpfOrCnpj,
+} from "@/lib/input-masks";
 import { isCatalogOwnerItem } from "@/types/api";
 
 interface EditableQuoteLine {
@@ -61,10 +53,22 @@ interface EditableQuoteLine {
 }
 
 const newCustomerSchema = z.object({
-  name: z.string().min(2, "Informe a razão social ou nome do condomínio."),
-  document_cpf_cnpj: z.string().min(11, "Informe um CPF ou CNPJ válido."),
-  phone_whatsapp: z.string().min(8, "Informe o WhatsApp de contato."),
-  email: z.string().email("Informe um e-mail válido."),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Informe a razão social ou nome.")
+    .max(160, "Máximo de 160 caracteres."),
+  document_cpf_cnpj: z
+    .string()
+    .refine(isValidCpfOrCnpj, "Informe um CPF ou CNPJ válido."),
+  phone_whatsapp: z
+    .string()
+    .refine(isValidBrPhone, "Informe um WhatsApp válido com DDD."),
+  email: z
+    .string()
+    .trim()
+    .email("Informe um e-mail válido.")
+    .max(254, "E-mail muito longo."),
 });
 
 type NewCustomerFormValues = z.infer<typeof newCustomerSchema>;
@@ -107,6 +111,9 @@ function loadStoredSizingDraft(): {
   }
   return { lines: [], snapshot: null };
 }
+
+const INPUT_CLASS =
+  "h-9 bg-[#09090B] border-white/[0.1] text-xs text-zinc-100 placeholder:text-zinc-600 focus-visible:border-zinc-400 focus-visible:ring-0";
 
 export default function NewQuotePage(): React.JSX.Element {
   const router = useRouter();
@@ -166,7 +173,7 @@ export default function NewQuotePage(): React.JSX.Element {
       setSelectedCustomerId(created.id);
       setShowNewCustomerForm(false);
       customerForm.reset();
-      toast.success(`Cliente "${created.name}" cadastrado com sucesso!`);
+      toast.success(`Cliente "${created.name}" cadastrado.`);
     },
     onError: (err) => {
       toastProblemError(err, "Erro ao cadastrar cliente");
@@ -188,13 +195,13 @@ export default function NewQuotePage(): React.JSX.Element {
       }),
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: ["quotes"] });
-      toast.success("Proposta Comercial criada em Rascunho (DRAFT)!", {
+      toast.success("Proposta criada em rascunho.", {
         description: `Total: ${formatCentsToBrl(created.total_sale_cents)}`,
       });
       router.push(`/quotes/${created.id}`);
     },
     onError: (err) => {
-      toastProblemError(err, "Falha ao salvar proposta comercial");
+      toastProblemError(err, "Falha ao salvar proposta");
     },
   });
 
@@ -246,28 +253,33 @@ export default function NewQuotePage(): React.JSX.Element {
       : 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <Link href="/quotes">
-          <Button variant="ghost" size="sm" className="gap-1.5">
-            <ArrowLeft className="size-4" />
-            Voltar para Propostas
-          </Button>
+    <div className="space-y-8">
+      <div className="space-y-2">
+        <Link
+          href="/quotes"
+          className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
+        >
+          <ArrowLeft className="size-3.5" />
+          <span>Propostas</span>
         </Link>
-        <Badge variant="outline" className="bg-emerald-50 text-emerald-800">
-          Construtor de Propostas CFTV
-        </Badge>
+        <h1 className="text-2xl font-semibold tracking-tight text-zinc-50">
+          Nova proposta
+        </h1>
       </div>
 
-      <Tabs defaultValue="wizard" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="wizard" className="gap-1.5">
-            <Calculator className="size-3.5" />
-            1. Dimensionamento Assistido (/api/v1/sizing/calculate)
+      <Tabs defaultValue="wizard" className="space-y-6">
+        <TabsList className="bg-[#111113] border border-white/[0.08] p-1">
+          <TabsTrigger
+            value="wizard"
+            className="text-xs text-zinc-400 hover:text-zinc-100 data-active:bg-zinc-800 data-active:text-zinc-50 data-[state=active]:bg-zinc-800 data-[state=active]:text-zinc-50"
+          >
+            1. Dimensionamento assistido
           </TabsTrigger>
-          <TabsTrigger value="manual" className="gap-1.5">
-            <Plus className="size-3.5" />
-            2. Edição de Itens & Cadastro de Cliente ({lines.length} itens)
+          <TabsTrigger
+            value="manual"
+            className="text-xs text-zinc-400 hover:text-zinc-100 data-active:bg-zinc-800 data-active:text-zinc-50 data-[state=active]:bg-zinc-800 data-[state=active]:text-zinc-50"
+          >
+            2. Cliente e itens ({lines.length})
           </TabsTrigger>
         </TabsList>
 
@@ -276,152 +288,181 @@ export default function NewQuotePage(): React.JSX.Element {
         </TabsContent>
 
         <TabsContent value="manual" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base font-bold">
-                    Cliente & Condições Comerciais
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Selecione um cliente existente ou cadastre um novo condomínio
-                    / empresa.
-                  </CardDescription>
-                </div>
-                {isOwner && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => setShowNewCustomerForm((v) => !v)}
-                    className="gap-1"
-                  >
-                    <UserPlus className="size-3.5" />
-                    {showNewCustomerForm ? "Cancelar Novo Cliente" : "Novo Cliente"}
-                  </Button>
-                )}
+          {/* Customer & Terms */}
+          <section className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="text-sm font-semibold text-zinc-100">
+                  Cliente e validade
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  Selecione um cliente existente ou cadastre um novo.
+                </p>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {showNewCustomerForm && (
-                <form
-                  onSubmit={(e) =>
-                    void customerForm.handleSubmit((vals) =>
-                      createCustomerMutation.mutate(vals)
-                    )(e)
-                  }
-                  className="rounded-xl bg-slate-50 border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+              {isOwner && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setShowNewCustomerForm((v) => !v)}
+                  className="h-8 border-white/[0.1] bg-[#09090B] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs"
                 >
-                  <div className="space-y-1">
-                    <Label className="text-xs">Razão Social / Nome</Label>
+                  {showNewCustomerForm ? "Cancelar" : "Novo cliente"}
+                </Button>
+              )}
+            </div>
+
+            {showNewCustomerForm && (
+              <form
+                noValidate
+                onSubmit={(e) =>
+                  void customerForm.handleSubmit((vals) =>
+                    createCustomerMutation.mutate(vals)
+                  )(e)
+                }
+                className="rounded-xl bg-[#09090B] border border-white/[0.08] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start"
+              >
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-zinc-300">
+                    Razão social / Nome
+                  </Label>
+                  <Input
+                    maxLength={160}
+                    className={INPUT_CLASS}
+                    placeholder="Condomínio Solar..."
+                    {...customerForm.register("name")}
+                  />
+                  {customerForm.formState.errors.name && (
+                    <p className="text-[11px] text-red-400">
+                      {customerForm.formState.errors.name.message}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-zinc-300">CNPJ / CPF</Label>
+                  <Input
+                    inputMode="numeric"
+                    maxLength={18}
+                    className={INPUT_CLASS}
+                    placeholder="000.000.000-00 ou 00.000.000/0001-00"
+                    {...customerForm.register("document_cpf_cnpj")}
+                    onChange={(e) => {
+                      const formatted = formatCpfCnpj(e.target.value);
+                      customerForm.setValue("document_cpf_cnpj", formatted, {
+                        shouldValidate: customerForm.formState.isSubmitted,
+                      });
+                    }}
+                  />
+                  {customerForm.formState.errors.document_cpf_cnpj && (
+                    <p className="text-[11px] text-red-400">
+                      {customerForm.formState.errors.document_cpf_cnpj.message}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-zinc-300">WhatsApp</Label>
+                  <Input
+                    inputMode="tel"
+                    maxLength={15}
+                    className={INPUT_CLASS}
+                    placeholder="(11) 99999-0000"
+                    {...customerForm.register("phone_whatsapp")}
+                    onChange={(e) => {
+                      const formatted = formatBrPhone(e.target.value);
+                      customerForm.setValue("phone_whatsapp", formatted, {
+                        shouldValidate: customerForm.formState.isSubmitted,
+                      });
+                    }}
+                  />
+                  {customerForm.formState.errors.phone_whatsapp && (
+                    <p className="text-[11px] text-red-400">
+                      {customerForm.formState.errors.phone_whatsapp.message}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-zinc-300">E-mail</Label>
+                  <div className="flex items-center gap-2">
                     <Input
-                      className="h-8 bg-white text-xs"
-                      placeholder="Condomínio Solar..."
-                      {...customerForm.register("name")}
+                      type="email"
+                      maxLength={254}
+                      className={INPUT_CLASS}
+                      placeholder="contato@empresa.com.br"
+                      {...customerForm.register("email")}
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">CNPJ / CPF</Label>
-                    <Input
-                      className="h-8 bg-white text-xs"
-                      placeholder="12.345.678/0001-90"
-                      {...customerForm.register("document_cpf_cnpj")}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">WhatsApp</Label>
-                    <Input
-                      className="h-8 bg-white text-xs"
-                      placeholder="(11) 99999-0000"
-                      {...customerForm.register("phone_whatsapp")}
-                    />
-                  </div>
-                  <div className="flex items-end gap-2">
-                    <div className="space-y-1 flex-1">
-                      <Label className="text-xs">E-mail</Label>
-                      <Input
-                        className="h-8 bg-white text-xs"
-                        placeholder="sindico@condominio.com.br"
-                        {...customerForm.register("email")}
-                      />
-                    </div>
                     <Button
                       type="submit"
                       size="sm"
                       disabled={createCustomerMutation.isPending}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                      className="h-9 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium shrink-0"
                     >
                       Salvar
                     </Button>
                   </div>
-                </form>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2 space-y-1">
-                  <Label className="text-xs">Cliente Selecionado</Label>
-                  <select
-                    value={activeCustomerId}
-                    onChange={(e) => setSelectedCustomerId(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium"
-                  >
-                    {(customersQuery.data ?? []).map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} — {c.document_cpf_cnpj} ({c.phone_whatsapp})
-                      </option>
-                    ))}
-                  </select>
+                  {customerForm.formState.errors.email && (
+                    <p className="text-[11px] text-red-400">
+                      {customerForm.formState.errors.email.message}
+                    </p>
+                  )}
                 </div>
+              </form>
+            )}
 
-                <div className="space-y-1">
-                  <Label className="text-xs">Prazo de Validade (Dias)</Label>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={180}
-                    value={validDays}
-                    onChange={(e) =>
-                      setValidDays(Math.max(1, Number(e.target.value) || 15))
-                    }
-                    className="h-9 bg-white text-xs"
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="sm:col-span-2 space-y-1.5">
+                <Label className="text-xs text-zinc-300">Cliente</Label>
+                <SimpleSelect
+                  value={activeCustomerId}
+                  onValueChange={setSelectedCustomerId}
+                  className="h-9 bg-[#09090B]"
+                  options={(customersQuery.data ?? []).map((c) => ({
+                    value: c.id,
+                    label: `${c.name} — ${c.document_cpf_cnpj} (${c.phone_whatsapp})`,
+                  }))}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs text-zinc-300">Validade (dias)</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={validDays}
+                  onChange={(e) =>
+                    setValidDays(Math.max(1, Number(e.target.value) || 15))
+                  }
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Items Builder */}
+          <section className="rounded-xl border border-white/[0.08] bg-[#111113] overflow-hidden">
+            <div className="p-5 border-b border-white/[0.06] space-y-4">
+              <h2 className="text-sm font-semibold text-zinc-100">
+                Itens da proposta
+              </h2>
+
+              <div className="flex flex-wrap items-end gap-3 rounded-xl bg-[#09090B] p-3.5 border border-white/[0.08]">
+                <div className="flex-1 min-w-[240px] space-y-1.5">
+                  <Label className="text-xs text-zinc-300">
+                    Adicionar do catálogo
+                  </Label>
+                  <SimpleSelect
+                    value={activeCatalogItemId}
+                    onValueChange={setSelectedCatalogItemId}
+                    className="h-9 bg-[#111113]"
+                    options={(catalogQuery.data ?? []).map((item) => ({
+                      value: item.id,
+                      label: `[${item.sku}] ${item.name_pt_br} — ${formatCentsToBrl(item.sale_price_cents)} (Disp: ${item.available_quantity} un.) — ${CATEGORY_LABELS_PT_BR[item.category]}`,
+                    }))}
                   />
                 </div>
-              </div>
-            </CardContent>
-          </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base font-bold">
-                Itens da Proposta Comercial
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Adicione equipamentos do catálogo Intelbras / WD Purple ou ajuste
-                quantidades derivadas pelo dimensionamento.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-wrap items-end gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="flex-1 min-w-[240px] space-y-1">
-                  <Label className="text-xs">Adicionar Item do Catálogo</Label>
-                  <select
-                    value={activeCatalogItemId}
-                    onChange={(e) => setSelectedCatalogItemId(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium"
-                  >
-                    {(catalogQuery.data ?? []).map((item) => (
-                      <option key={item.id} value={item.id}>
-                        [{item.sku}] {item.name_pt_br} —{" "}
-                        {formatCentsToBrl(item.sale_price_cents)} (Disp:{" "}
-                        {item.available_quantity} un.) —{" "}
-                        {CATEGORY_LABELS_PT_BR[item.category]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="w-28 space-y-1">
-                  <Label className="text-xs">Quantidade</Label>
+                <div className="w-24 space-y-1.5">
+                  <Label className="text-xs text-zinc-300">Qtd.</Label>
                   <Input
                     type="number"
                     min={1}
@@ -429,141 +470,160 @@ export default function NewQuotePage(): React.JSX.Element {
                     onChange={(e) =>
                       setAddQuantity(Math.max(1, Number(e.target.value) || 1))
                     }
-                    className="h-9 bg-white text-xs"
+                    className={INPUT_CLASS}
                   />
                 </div>
 
                 <Button
                   type="button"
                   onClick={handleAddManualItem}
-                  className="h-9 gap-1.5"
+                  variant="outline"
+                  className="h-9 border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-zinc-900 hover:text-white text-xs gap-1.5"
                 >
-                  <Plus className="size-4" />
-                  Incluir Item
+                  <Plus className="size-3.5" />
+                  Incluir
                 </Button>
               </div>
+            </div>
 
-              {lines.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">
-                  Nenhum item adicionado. Utilize a aba de Dimensionamento
-                  Assistido ou inclua um equipamento do catálogo acima.
-                </p>
-              ) : (
-                <div className="rounded-lg border border-slate-200 overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-slate-50">
-                        <TableHead>SKU</TableHead>
-                        <TableHead>Descrição</TableHead>
-                        <TableHead>Origem</TableHead>
-                        <TableHead className="text-right">Qtd.</TableHead>
-                        <TableHead className="text-right">Venda Unit.</TableHead>
-                        <TableHead className="text-right">Subtotal</TableHead>
-                        <TableHead className="w-16" />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {lines.map((line, idx) => (
-                        <TableRow key={line.catalog_item_id}>
-                          <TableCell className="font-mono text-xs font-semibold">
-                            {line.sku}
-                          </TableCell>
-                          <TableCell className="text-xs font-medium">
-                            {line.name_pt_br}
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            <Badge variant="outline" className="text-[10px]">
-                              {line.is_auto_derived
-                                ? "Auto-BOM Engenharia"
-                                : "Inclusão Manual"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Input
-                              type="number"
-                              min={1}
-                              value={line.quantity}
-                              onChange={(e) => {
-                                const q = Math.max(
-                                  1,
-                                  Number(e.target.value) || 1
-                                );
-                                setLines((prev) =>
-                                  prev.map((l, i) =>
-                                    i === idx ? { ...l, quantity: q } : l
-                                  )
-                                );
-                              }}
-                              className="h-7 w-20 ml-auto text-right text-xs"
-                            />
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatCentsToBrl(line.unit_sale_cents)}
-                          </TableCell>
-                          <TableCell className="text-right font-semibold text-xs">
-                            {formatCentsToBrl(
-                              line.quantity * line.unit_sale_cents
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              type="button"
-                              size="icon-xs"
-                              variant="ghost"
-                              onClick={() =>
-                                setLines((prev) =>
-                                  prev.filter((_, i) => i !== idx)
+            {lines.length === 0 ? (
+              <div className="p-8 text-center text-xs text-zinc-500">
+                Nenhum item adicionado. Use o dimensionamento assistido ou
+                inclua equipamentos acima.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-b border-white/[0.06] hover:bg-transparent">
+                      <TableHead className="text-xs font-medium text-zinc-400 h-10 px-5">
+                        Código
+                      </TableHead>
+                      <TableHead className="text-xs font-medium text-zinc-400 h-10">
+                        Descrição
+                      </TableHead>
+                      <TableHead className="text-xs font-medium text-zinc-400 h-10">
+                        Origem
+                      </TableHead>
+                      <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                        Qtd.
+                      </TableHead>
+                      <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                        Venda unit.
+                      </TableHead>
+                      <TableHead className="text-xs font-medium text-zinc-400 h-10 text-right">
+                        Subtotal
+                      </TableHead>
+                      <TableHead className="w-14 pr-5" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {lines.map((line, idx) => (
+                      <TableRow
+                        key={line.catalog_item_id}
+                        className="border-b border-white/[0.05] hover:bg-white/[0.02]"
+                      >
+                        <TableCell className="font-mono text-xs text-zinc-300 px-5">
+                          {line.sku}
+                        </TableCell>
+                        <TableCell className="text-xs font-medium text-zinc-100">
+                          {line.name_pt_br}
+                        </TableCell>
+                        <TableCell className="text-xs text-zinc-400">
+                          {line.is_auto_derived
+                            ? "Dimensionamento"
+                            : "Manual"}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Input
+                            type="number"
+                            min={1}
+                            value={line.quantity}
+                            onChange={(e) => {
+                              const q = Math.max(
+                                1,
+                                Number(e.target.value) || 1
+                              );
+                              setLines((prev) =>
+                                prev.map((l, i) =>
+                                  i === idx ? { ...l, quantity: q } : l
                                 )
-                              }
-                            >
-                              <Trash2 className="size-3.5 text-red-600" />
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
+                              );
+                            }}
+                            className="h-7 w-20 ml-auto text-right bg-[#09090B] border-white/[0.1] text-xs text-zinc-100 tabular-nums"
+                          />
+                        </TableCell>
+                        <TableCell className="text-right text-xs text-zinc-300 tabular-nums">
+                          {formatCentsToBrl(line.unit_sale_cents)}
+                        </TableCell>
+                        <TableCell className="text-right text-xs font-medium text-zinc-100 tabular-nums">
+                          {formatCentsToBrl(
+                            line.quantity * line.unit_sale_cents
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right pr-5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLines((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="text-zinc-500 hover:text-red-400 transition-colors p-1"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-200">
-                <div className="text-xs text-slate-600 space-x-4">
-                  <span>
-                    Total Venda:{" "}
-                    <strong className="text-base text-slate-900">
-                      {formatCentsToBrl(totalSaleCents)}
-                    </strong>
-                  </span>
-                  {isOwner && totalCostCents > 0 && (
+            <div className="px-5 py-4 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-5 text-xs text-zinc-400 tabular-nums">
+                <span>
+                  Total{" "}
+                  <strong className="text-base text-zinc-50 font-semibold ml-1">
+                    {formatCentsToBrl(totalSaleCents)}
+                  </strong>
+                </span>
+                {isOwner && totalCostCents > 0 && (
+                  <>
                     <span>
-                      Custo: <strong>{formatCentsToBrl(totalCostCents)}</strong>{" "}
-                      • Margem:{" "}
-                      <strong className="text-emerald-700">
-                        {marginPercent.toFixed(2)}%
+                      Custo{" "}
+                      <strong className="text-zinc-200 font-medium">
+                        {formatCentsToBrl(totalCostCents)}
                       </strong>
                     </span>
-                  )}
-                </div>
-
-                <Button
-                  type="button"
-                  disabled={
-                    !isOwner ||
-                    lines.length === 0 ||
-                    !activeCustomerId ||
-                    createQuoteMutation.isPending
-                  }
-                  onClick={() => createQuoteMutation.mutate()}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5"
-                >
-                  <CheckCircle2 className="size-4" />
-                  {createQuoteMutation.isPending
-                    ? "Salvando..."
-                    : "Emitir Proposta Comercial"}
-                </Button>
+                    <span>
+                      Margem{" "}
+                      <strong className="text-emerald-400 font-medium">
+                        {marginPercent.toFixed(1)}%
+                      </strong>
+                    </span>
+                  </>
+                )}
               </div>
-            </CardContent>
-          </Card>
+
+              <Button
+                type="button"
+                disabled={
+                  !isOwner ||
+                  lines.length === 0 ||
+                  !activeCustomerId ||
+                  createQuoteMutation.isPending
+                }
+                onClick={() => createQuoteMutation.mutate()}
+                className="h-9 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-medium"
+              >
+                {createQuoteMutation.isPending
+                  ? "Salvando..."
+                  : "Salvar rascunho"}
+              </Button>
+            </div>
+          </section>
         </TabsContent>
       </Tabs>
     </div>
