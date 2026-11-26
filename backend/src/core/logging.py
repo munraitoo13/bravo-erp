@@ -1,6 +1,7 @@
 """Structured logging setup (structlog) and Correlation-ID ASGI middleware."""
 
 import logging
+import re
 import sys
 import uuid
 from collections.abc import Awaitable, Callable
@@ -11,6 +12,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 CORRELATION_ID_HEADER = "X-Correlation-ID"
+_SAFE_CORRELATION_ID_RE = re.compile(r"^[a-zA-Z0-9._-]{1,64}$")
 
 
 def get_correlation_id() -> str:
@@ -59,9 +61,10 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         """Bind correlation_id for the lifecycle of the incoming HTTP request."""
         incoming_id = request.headers.get(CORRELATION_ID_HEADER)
+        candidate = incoming_id.strip() if incoming_id else ""
         correlation_id = (
-            incoming_id.strip()
-            if incoming_id and incoming_id.strip()
+            candidate
+            if candidate and _SAFE_CORRELATION_ID_RE.match(candidate)
             else f"req_{uuid.uuid4().hex[:20]}"
         )
 

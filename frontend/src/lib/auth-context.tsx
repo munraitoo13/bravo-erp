@@ -14,7 +14,6 @@ import { toast } from "sonner";
 import {
   DEMO_STATE_STORAGE_KEY,
   authApi,
-  getStoredAccessToken,
   setStoredAccessToken,
   toastProblemError,
 } from "@/lib/api-client";
@@ -101,17 +100,7 @@ export function AuthProvider({
 
   useEffect(() => {
     let isMounted = true;
-    const token = getStoredAccessToken();
-    if (!token) {
-      Promise.resolve().then(() => {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      });
-      return () => {
-        isMounted = false;
-      };
-    }
+    setStoredAccessToken();
 
     authApi
       .me()
@@ -122,7 +111,7 @@ export function AuthProvider({
       })
       .catch(() => {
         if (!isMounted) return;
-        setStoredAccessToken(null);
+        setStoredAccessToken();
         setUser(null);
         setOrganization(null);
       })
@@ -142,7 +131,7 @@ export function AuthProvider({
       setIsSwitchingDemo(true);
       try {
         const res = await authApi.login(payload);
-        setStoredAccessToken(res.access_token);
+        setStoredAccessToken();
         setUser(res.user);
         setOrganization(res.organization);
         await queryClient.invalidateQueries();
@@ -189,7 +178,7 @@ export function AuthProvider({
         }
 
         if (res.access_token && res.user) {
-          setStoredAccessToken(res.access_token);
+          setStoredAccessToken();
           setUser(res.user);
           setOrganization(res.organization);
           await queryClient.invalidateQueries();
@@ -236,7 +225,8 @@ export function AuthProvider({
   }, [queryClient]);
 
   const logout = useCallback((): void => {
-    setStoredAccessToken(null);
+    void authApi.logout().catch(() => undefined);
+    setStoredAccessToken();
     setUser(null);
     setOrganization(null);
     queryClient.clear();

@@ -1,9 +1,9 @@
 # `PLAN.md` — Living Execution Roadmap & Task Tracker
 
 > **Current Session Handoff Notes:**
-> - **Active Phase:** Phase 7: Concurrency, Worker Resilience & Performance Hardening (COMPLETE)
-> - **Completed in Current Turn:** Phase 7 (Tasks 7.1–7.4) completed and verified across all Quality Gates (ruff check/format, mypy --strict, 31/31 pytest Testcontainers tests, tsc, eslint, docker-compose config & runtime).
-> - **Next Immediate Action:** Ready for Phase B (Security & Production Readiness) or Phase C (SaaS Multi-Tenant Evolution).
+> - **Active Phase:** Phase 8: Security Hardening & Production Readiness (COMPLETE)
+> - **Completed in Current Turn:** Phase 8 (Tasks 8.1–8.4) completed and verified across all Quality Gates (ruff check/format, mypy --strict, 38/38 pytest Testcontainers tests, tsc, eslint, next build standalone, docker-compose.prod.yml config, and docker-compose.dev.yml runtime).
+> - **Next Immediate Action:** Ready for Phase C (SaaS Multi-Tenant Evolution) when desired.
 
 ---
 
@@ -291,3 +291,21 @@ docker compose -f docker-compose.dev.yml config
 - [x] **7.4: Backward-Compatible Cursor Pagination & Integration Tests**
   - Add `limit`, `cursor`, `X-Has-More`, and `X-Next-Cursor` to `/customers`, `/quotes`, `/catalog`, and `/work-orders` (keeping internal `sizing` catalog lookup unbounded).
   - Add `tests/integration/test_phase_a_resilience.py` and pass full Quality Gate + Docker Compose health verification.
+
+---
+
+## Phase 8: Security Hardening & Production Readiness
+
+### Tasks
+- [x] **8.1: Strict Production Config, Security Headers, Sanitized Correlation ID & Rate Limiting**
+  - Add `enable_demo_mode`, `enable_api_docs`, `trusted_proxies`, `jwt_refresh_token_expire_days`, cookie flags, and strict `production` secret validation to `core/config.py` and `.env.example`.
+  - Sanitize `X-Correlation-ID` in `core/logging.py`, add trusted-proxy IP extraction in `core/network.py`, add Redis/in-memory rate limiter in `core/rate_limit.py` (`429 Problem+JSON`), and add `SecurityHeadersMiddleware` + tightened CORS in `main.py`.
+- [x] **8.2: Demo Mode Gate, Magic-Bytes Photo Validation & Health Probes**
+  - Gate `/auth/demo-login`, `/auth/demo-reset`, `reset_demo_tenant_state_task`, OpenAPI docs, and `/health/error-probe` behind environment/feature flags.
+  - Validate JPEG/PNG/WEBP magic bytes in `work_orders/router.py` and expose `/api/v1/health/live` + `/api/v1/health/ready`.
+- [x] **8.3: Revocable Refresh Tokens, `HttpOnly` Cookies & Frontend Auth Migration**
+  - Add `RefreshToken` ORM model and Alembic migration (`refresh_tokens` table).
+  - Support cookie + Bearer auth in `get_current_tenant_context`, issue/rotate/revoke refresh tokens via `/auth/login`, `/auth/refresh`, `/auth/logout`, and migrate `frontend/src/lib/api-client.ts` & `auth-context.tsx` to `credentials: "include"` without `localStorage` tokens.
+- [x] **8.4: Production Dockerfiles, `docker-compose.prod.yml` & Security Tests**
+  - Configure Next.js `output: "standalone"` + security headers, create multi-stage `backend/Dockerfile`, `frontend/Dockerfile`, and `docker-compose.prod.yml`.
+  - Add `tests/integration/test_phase_b_security.py` and pass full Quality Gate + production build/compose validation.

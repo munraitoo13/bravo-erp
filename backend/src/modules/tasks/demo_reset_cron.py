@@ -3,6 +3,7 @@
 import structlog
 
 from src.core.broker import broker
+from src.core.config import get_settings
 from src.core.database import async_session_factory
 from src.seed.demo_seeder import DemoSeedSummary, seed_demo_tenant
 
@@ -15,6 +16,10 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger(__name__)
 )
 async def reset_demo_tenant_state_task() -> dict[str, str | int]:
     """Idempotently restore the Demo Tenant catalog stock, quotes, and work orders every 6 hours."""
+    if not get_settings().demo_mode_enabled:
+        logger.info("demo_tenant_cron_reset_skipped", reason="demo_mode_disabled")
+        return {"skipped": 1}
+
     async with async_session_factory() as session:
         summary: DemoSeedSummary = await seed_demo_tenant(session, force_reset=True)
         await session.commit()

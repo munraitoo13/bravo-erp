@@ -1,5 +1,7 @@
 """Argon2id password hashing (pwdlib) and JWT access token creation/verification (PyJWT)."""
 
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
@@ -98,3 +100,14 @@ def decode_access_token(token: str) -> TokenPayload:
         raise AuthenticationFailedError(detail="Access token has expired.") from exc
     except (jwt.PyJWTError, ValueError) as exc:
         raise AuthenticationFailedError(detail="Could not validate credentials.") from exc
+
+
+def hash_refresh_token(raw_token: str) -> str:
+    """Compute the SHA-256 hex digest of an opaque refresh token for DB storage."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def generate_refresh_token() -> tuple[str, str]:
+    """Generate a cryptographically random refresh token and its SHA-256 digest."""
+    raw_token = secrets.token_urlsafe(48)
+    return raw_token, hash_refresh_token(raw_token)

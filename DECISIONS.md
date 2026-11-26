@@ -173,3 +173,23 @@
 - **Consequences & Trade-offs:**
   - **Pros:** Eliminates event-loop stalls, eliminates long-held DB locks during S3/PDF I/O, prevents batch-wide rollbacks in the outbox relay, bounds list query memory, and reuses DB/S3 connection pools.
   - **Cons:** Adds two nullable timestamp columns to `outbox_events` (requires an Alembic migration) and changes default list ordering on `/catalog` and `/customers` to UUIDv7 `id` order for deterministic cursor pagination.
+
+---
+
+## ADR-009: Production Security Hardening, Dual-Transport Cookie Auth, Revocable Refresh Tokens & Provider-Neutral Production Containers
+
+- **Status:** Accepted (2026-11-26)
+- **Context:**
+  A second-pass security and production-readiness audit of `bravo-erp` identified gaps before any public deployment:
+  1. Demo endpoints (`/auth/demo-login`, `/auth/demo-reset`), the 6-hour demo reset cron, `/health/error-probe`, and Swagger/OpenAPI docs were active regardless of `environment`.
+  2. `Settings` accepted hardcoded dev secrets in `production`, JWT access tokens lasted 480 minutes without revocation, and the frontend persisted Bearer tokens in `localStorage`.
+  3. Incoming `X-Correlation-ID` headers were not sanitized, `X-Forwarded-For` was trusted without checking proxy CIDRs, HTTP security headers were absent, photo uploads did not validate image magic bytes, and `/auth/login`, `/auth/refresh`, `/public/quotes/{token}/approve`, and `/verify/{hash}` lacked rate limiting.
+  4. Only `Dockerfile.dev` and `docker-compose.dev.yml` existed, and `/api/v1/health` did not verify Postgres/Redis readiness.
+- **Decision:**
+  1. **Production Safety Guards:** Add `enable_demo_mode`, `enable_api_docs` (both defaulting to `False` when `environment == "production"`), and a Pydantic `@model_validator` rejecting default dev passwords and short/default `jwt_secret_key` in `production`.
+  2. **Dual-Transport Auth & Revocable Refresh Tokens:** Shorten default access token TTL to `15` minutes and introduce a `refresh_tokens` PostgreSQL table storing SHA-256 digests of opaque rotating refresh tokens (`7` days TTL). Browser clients receive `HttpOnly; SameSite=Lax` cookies (`bravo_access_token`, `bravo_refresh_token`) with `credentials: "include"` and zero `localStorage` token storage, while `Authorization: Bearer` remains supported for API clients and tests.
+  3. **Edge & Input Hardening:** Add `SecurityHeadersMiddleware`, tighten CORS methods/headers, sanitize `X-Correlation-ID` via regex, extract `X-Forwarded-For` only from configured `trusted_proxies` CIDRs (`src/core/network.py`), validate JPEG/PNG/WEBP magic bytes on photo uploads, and add Redis-backed fixed-window rate limiting (`src/core/rate_limit.py`) with in-memory fallback.
+  4. **Probes & Neutral Prod Containers:** Provide `/api/v1/health/live` and `/api/v1/health/ready` (checking Postgres + Redis), Next.js `output: "standalone"` with security headers, multi-stage non-root `Dockerfile`s for backend and frontend, and a provider-neutral `docker-compose.prod.yml` with a dedicated `migrate` service.
+- **Consequences & Trade-offs:**
+  - **Pros:** Eliminates `localStorage` XSS token theft, enables immediate session revocation and refresh-token reuse detection, prevents demo DoS in prod, and provides a portable production container baseline.
+  - **Cons:** Requires `refresh_tokens` Alembic migration and `credentials: "include"` on cross-origin browser requests.

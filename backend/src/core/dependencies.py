@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 import structlog
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict
 
@@ -28,16 +28,29 @@ class CurrentTenantContext(BaseModel):
     is_demo: bool = False
 
 
+ACCESS_TOKEN_COOKIE_NAME = "bravo_access_token"  # noqa: S105
+REFRESH_TOKEN_COOKIE_NAME = "bravo_refresh_token"  # noqa: S105
+
+
 async def get_current_tenant_context(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
 ) -> CurrentTenantContext:
-    """Extract Bearer JWT, validate signature, and return CurrentTenantContext."""
-    if credentials is None or credentials.scheme.lower() != "bearer":
+    """Extract Bearer JWT or HttpOnly cookie and return CurrentTenantContext."""
+    raw_token: str | None = None
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        raw_token = credentials.credentials
+    else:
+        cookie_token = request.cookies.get(ACCESS_TOKEN_COOKIE_NAME)
+        if cookie_token:
+            raw_token = cookie_token
+
+    if not raw_token:
         raise AuthenticationFailedError(
-            detail="Missing or invalid Authorization Bearer token header."
+            detail="Missing or invalid Authorization Bearer token header or session cookie."
         )
 
-    token_payload = decode_access_token(credentials.credentials)
+    token_payload = decode_access_token(raw_token)
     ctx = CurrentTenantContext(
         organization_id=token_payload.organization_id,
         user_id=token_payload.sub,

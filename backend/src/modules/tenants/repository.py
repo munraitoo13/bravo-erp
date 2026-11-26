@@ -1,11 +1,12 @@
 """SQLAlchemy 2.0 async repository for Organization and User lookups."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.tenants.models import Organization, User
+from src.modules.tenants.models import Organization, RefreshToken, User
 
 
 class TenantRepository:
@@ -56,3 +57,26 @@ class TenantRepository:
             return None
         user, organization = row
         return user, organization
+
+    async def add_refresh_token(self, token: RefreshToken) -> RefreshToken:
+        """Persist a new RefreshToken row and flush without committing."""
+        self._session.add(token)
+        await self._session.flush()
+        return token
+
+    async def get_refresh_token_by_hash(self, token_hash: str) -> RefreshToken | None:
+        """Retrieve a RefreshToken row by its SHA-256 token_hash."""
+        stmt = select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        return await self._session.scalar(stmt)
+
+    async def revoke_all_user_refresh_tokens(self, user_id: UUID) -> None:
+        """Revoke all active refresh tokens belonging to a user."""
+        stmt = (
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC))
+        )
+        await self._session.execute(stmt)

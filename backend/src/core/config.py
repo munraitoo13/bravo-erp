@@ -4,10 +4,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ROOT_ENV_PATH = Path(__file__).resolve().parents[3] / ".env"
+_DEV_JWT_SECRET = "bravo-erp-dev-super-secret-jwt-key-change-in-prod-2026"
+_DEV_POSTGRES_PASSWORD = "bravo_dev_secret"
+_DEV_MINIO_PASSWORD = "minioadmin_secret"
 
 
 class Settings(BaseSettings):
@@ -55,9 +58,63 @@ class Settings(BaseSettings):
     s3_region: str = "us-east-1"
 
     # JWT & Auth Security
-    jwt_secret_key: str = "bravo-erp-dev-super-secret-jwt-key-change-in-prod-2026"
+    jwt_secret_key: str = _DEV_JWT_SECRET
     jwt_algorithm: str = "HS256"
-    jwt_access_token_expire_minutes: int = 480
+    jwt_access_token_expire_minutes: int = 15
+    jwt_refresh_token_expire_days: int = 7
+
+    # Production Safety & Edge Hardening
+    enable_demo_mode: bool | None = None
+    enable_api_docs: bool | None = None
+    enable_rate_limiting: bool = True
+    cookie_secure: bool | None = None
+    cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    trusted_proxies: list[str] = Field(
+        default_factory=lambda: [
+            "127.0.0.1/32",
+            "::1/128",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+        ]
+    )
+
+    @property
+    def demo_mode_enabled(self) -> bool:
+        """Whether 1-Click Demo endpoints and cron reset are active."""
+        if self.enable_demo_mode is not None:
+            return self.enable_demo_mode
+        return self.environment != "production"
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        """Whether OpenAPI/Swagger endpoints are exposed."""
+        if self.enable_api_docs is not None:
+            return self.enable_api_docs
+        return self.environment != "production"
+
+    @property
+    def use_secure_cookies(self) -> bool:
+        """Whether auth cookies should carry the Secure attribute."""
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return self.environment == "production"
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        """Reject insecure development defaults when running in production."""
+        if self.environment != "production":
+            return self
+        if self.jwt_secret_key == _DEV_JWT_SECRET or len(self.jwt_secret_key) < 32:
+            raise ValueError(
+                "JWT_SECRET_KEY must be overridden with a strong secret (>= 32 chars) "
+                "in production."
+            )
+        if self.postgres_password == _DEV_POSTGRES_PASSWORD:
+            raise ValueError("POSTGRES_PASSWORD must not use the dev default in production.")
+        if self.minio_root_password == _DEV_MINIO_PASSWORD:
+            raise ValueError("MINIO_ROOT_PASSWORD must not use the dev default in production.")
+        return self
 
 
 @lru_cache(maxsize=1)

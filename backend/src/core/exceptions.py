@@ -139,6 +139,14 @@ class DemoProtectionError(DomainError):
     http_status = status.HTTP_403_FORBIDDEN
 
 
+class RateLimitExceededError(DomainError):
+    """Raised when a client exceeds the configured request rate limit."""
+
+    error_slug = "rate-limit-exceeded"
+    title = "Too Many Requests"
+    http_status = status.HTTP_429_TOO_MANY_REQUESTS
+
+
 async def domain_error_handler(request: Request, exc: Exception) -> JSONResponse:
     """Convert any DomainError subclass into an RFC 7807 application/problem+json response."""
     domain_exc = (

@@ -50,21 +50,14 @@ export function generateCorrelationId(): string {
 }
 
 export function getStoredAccessToken(): string | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  return null;
 }
 
-export function setStoredAccessToken(token: string | null): void {
+export function setStoredAccessToken(): void {
   if (typeof window === "undefined") {
     return;
   }
-  if (token) {
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } else {
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-  }
+  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
 /**
@@ -213,6 +206,33 @@ interface RequestOptions {
   readonly body?: unknown;
   readonly headers?: Readonly<Record<string, string>>;
   readonly skipAuth?: boolean;
+  readonly _retried?: boolean;
+}
+
+let inFlightRefresh: Promise<boolean> | null = null;
+
+async function refreshSessionOnce(): Promise<boolean> {
+  if (inFlightRefresh !== null) {
+    return inFlightRefresh;
+  }
+  inFlightRefresh = (async (): Promise<boolean> => {
+    try {
+      const resp = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json, application/problem+json",
+          "X-Correlation-ID": generateCorrelationId(),
+        },
+      });
+      return resp.ok;
+    } catch {
+      return false;
+    } finally {
+      inFlightRefresh = null;
+    }
+  })();
+  return inFlightRefresh;
 }
 
 export async function apiRequest<TResponse>(
@@ -228,13 +248,6 @@ export async function apiRequest<TResponse>(
     ...(options.headers ?? {}),
   };
 
-  if (!options.skipAuth) {
-    const token = getStoredAccessToken();
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
-
   let fetchBody: BodyInit | undefined;
   if (options.body instanceof FormData) {
     fetchBody = options.body;
@@ -247,7 +260,22 @@ export async function apiRequest<TResponse>(
     method: options.method ?? "GET",
     headers,
     body: fetchBody,
+    credentials: "include",
   });
+
+  if (
+    response.status === 401 &&
+    !options._retried &&
+    !options.skipAuth &&
+    path !== "/auth/login" &&
+    path !== "/auth/refresh" &&
+    path !== "/auth/demo-login"
+  ) {
+    const refreshed = await refreshSessionOnce();
+    if (refreshed) {
+      return apiRequest<TResponse>(path, { ...options, _retried: true });
+    }
+  }
 
   const echoedCorrelationId =
     response.headers.get("X-Correlation-ID") ?? correlationId;
@@ -299,6 +327,18 @@ export const authApi = {
     }),
 
   me: (): Promise<AuthMeResponse> => apiRequest<AuthMeResponse>("/auth/me"),
+
+  refresh: (): Promise<AuthTokenResponse> =>
+    apiRequest<AuthTokenResponse>("/auth/refresh", {
+      method: "POST",
+      skipAuth: true,
+    }),
+
+  logout: (): Promise<void> =>
+    apiRequest<void>("/auth/logout", {
+      method: "POST",
+      skipAuth: true,
+    }),
 };
 
 export const catalogApi = {

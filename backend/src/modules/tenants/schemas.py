@@ -46,6 +46,14 @@ class LoginRequest(BaseModel):
     organization_slug: str | None = Field(default=None, max_length=80)
 
 
+class RefreshTokenRequest(BaseModel):
+    """Optional JSON body for refresh/logout when not using HttpOnly cookies."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    refresh_token: str | None = Field(default=None, min_length=16, max_length=256)
+
+
 class AuthTokenResponse(BaseModel):
     """JWT access token and user/organization profile returned on login."""
 

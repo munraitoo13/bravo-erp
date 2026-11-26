@@ -12,7 +12,9 @@ from starlette.datastructures import UploadFile
 from src.core.database import get_db_session
 from src.core.dependencies import CurrentTenantContext, require_role
 from src.core.exceptions import DomainValidationError
+from src.core.network import extract_client_ip
 from src.core.pagination import apply_cursor_headers
+from src.core.rate_limit import create_rate_limiter
 from src.core.security import UserRole
 from src.core.storage import StorageClient, get_storage_client
 from src.modules.work_orders.models import WorkOrderStatus
@@ -41,22 +43,36 @@ _DEFAULT_SAMPLE_JPEG_BYTES = (
 )
 
 
+_verify_rate_limit = create_rate_limiter(
+    scope="public_verify",
+    max_requests=60,
+    window_seconds=60,
+)
+
+
+def _validate_image_magic_bytes(data: bytes, mime_type: str) -> None:
+    """Verify binary file signature matches the declared image MIME type."""
+    valid = False
+    if mime_type == "image/jpeg":
+        valid = data.startswith(b"\xff\xd8\xff")
+    elif mime_type == "image/png":
+        valid = data.startswith(b"\x89PNG\r\n\x1a\n")
+    elif mime_type == "image/webp":
+        valid = len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+
+    if not valid:
+        raise DomainValidationError(
+            detail=f"Uploaded file bytes do not match declared content type '{mime_type}'.",
+            errors=[{"field": "file", "reason": "invalid_image_signature"}],
+        )
+
+
 def get_work_order_service(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     storage_client: Annotated[StorageClient, Depends(get_storage_client)],
 ) -> WorkOrderService:
     """Provide scoped WorkOrderService instance with injected DB session and storage client."""
     return WorkOrderService(session, storage_client=storage_client)
-
-
-def _extract_client_ip(request: Request) -> str | None:
-    """Extract client IP from X-Forwarded-For header or request socket."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    if request.client is not None:
-        return request.client.host
-    return None
 
 
 async def _parse_photo_upload(
@@ -92,6 +108,7 @@ async def _parse_photo_upload(
                 ),
                 errors=[{"field": "content_type", "reason": "unsupported_media_type"}],
             )
+        _validate_image_magic_bytes(file_bytes, mime_type)
         return filename, file_bytes, mime_type, None
 
     try:
@@ -133,6 +150,7 @@ async def _parse_photo_upload(
             errors=[{"field": "content_base64", "reason": "photo_size_limit_exceeded"}],
         )
 
+    _validate_image_magic_bytes(decoded_bytes, normalized_mime)
     return parsed.filename, decoded_bytes, normalized_mime, parsed.photo_key
 
 
@@ -189,7 +207,7 @@ async def schedule_work_order(
         ctx,
         work_order_id,
         payload,
-        actor_ip=_extract_client_ip(request),
+        actor_ip=extract_client_ip(request),
     )
 
 
@@ -212,7 +230,7 @@ async def start_work_order(
         ctx,
         work_order_id,
         payload,
-        actor_ip=_extract_client_ip(request),
+        actor_ip=extract_client_ip(request),
     )
 
 
@@ -235,7 +253,7 @@ async def update_work_order_checklist(
         ctx,
         work_order_id,
         payload,
-        actor_ip=_extract_client_ip(request),
+        actor_ip=extract_client_ip(request),
     )
 
 
@@ -262,7 +280,7 @@ async def upload_work_order_photo(
         content=content,
         content_type=mime_type,
         explicit_key=explicit_key,
-        actor_ip=_extract_client_ip(request),
+        actor_ip=extract_client_ip(request),
     )
 
 
@@ -286,7 +304,7 @@ async def register_work_order_serial(
         ctx,
         work_order_id,
         payload,
-        actor_ip=_extract_client_ip(request),
+        actor_ip=extract_client_ip(request),
     )
 
 
@@ -309,7 +327,7 @@ async def complete_work_order(
         ctx,
         work_order_id,
         payload,
-        actor_ip=_extract_client_ip(request),
+        actor_ip=extract_client_ip(request),
     )
 
 
@@ -328,6 +346,7 @@ async def list_expiring_warranties(
 @router.get(
     "/verify/{pdf_sha256_hash}",
     response_model=DocumentVerificationResponse,
+    dependencies=[Depends(_verify_rate_limit)],
 )
 async def verify_document_authenticity(
     pdf_sha256_hash: str,
