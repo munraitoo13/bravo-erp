@@ -10,6 +10,7 @@ import type {
   CatalogItemUpdateRequest,
   CatalogStarterImportResponse,
   ChangePasswordRequest,
+  CursorPageResponse,
   CustomerCreateRequest,
   CustomerResponse,
   CustomerUpdateRequest,
@@ -231,10 +232,10 @@ async function refreshSessionOnce(): Promise<boolean> {
   return inFlightRefresh;
 }
 
-export async function apiRequest<TResponse>(
+async function executeApiFetch(
   path: string,
   options: RequestOptions = {}
-): Promise<TResponse> {
+): Promise<Response> {
   const correlationId = generateCorrelationId();
   const url = path.startsWith("http") ? path : `${API_BASE_URL}${path}`;
 
@@ -269,7 +270,7 @@ export async function apiRequest<TResponse>(
   ) {
     const refreshed = await refreshSessionOnce();
     if (refreshed) {
-      return apiRequest<TResponse>(path, { ...options, _retried: true });
+      return executeApiFetch(path, { ...options, _retried: true });
     }
   }
 
@@ -292,11 +293,51 @@ export async function apiRequest<TResponse>(
     throw new ApiProblemError(problem);
   }
 
+  return response;
+}
+
+export async function apiRequest<TResponse>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<TResponse> {
+  const response = await executeApiFetch(path, options);
   if (response.status === 204) {
     return undefined as TResponse;
   }
-
   return (await response.json()) as TResponse;
+}
+
+async function apiRequestPaginated<TItem>(
+  path: string,
+  options: RequestOptions = {}
+): Promise<CursorPageResponse<TItem>> {
+  const response = await executeApiFetch(path, options);
+  const items = (await response.json()) as TItem[];
+  const rawNextCursor = response.headers.get("X-Next-Cursor");
+  const nextCursor =
+    rawNextCursor && rawNextCursor.trim().length > 0 ? rawNextCursor : null;
+  const hasMore =
+    response.headers.get("X-Has-More")?.toLowerCase() === "true" &&
+    nextCursor !== null;
+
+  return {
+    items,
+    nextCursor,
+    hasMore,
+  };
+}
+
+function buildCursorQuery(
+  params: Record<string, string | number | boolean | null | undefined>
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      search.set(key, String(value));
+    }
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
 }
 
 /**
@@ -359,6 +400,17 @@ export const tenantsApi = {
   listUsers: (): Promise<UserResponse[]> =>
     apiRequest<UserResponse[]>("/tenants/users"),
 
+  listUsersPage: (params?: {
+    readonly limit?: number;
+    readonly cursor?: string | null;
+  }): Promise<CursorPageResponse<UserResponse>> => {
+    const query = buildCursorQuery({
+      limit: params?.limit ?? 25,
+      cursor: params?.cursor,
+    });
+    return apiRequestPaginated<UserResponse>(`/tenants/users${query}`);
+  },
+
   createUser: (payload: TeamUserCreateRequest): Promise<UserResponse> =>
     apiRequest<UserResponse>("/tenants/users", {
       method: "POST",
@@ -379,6 +431,21 @@ export const catalogApi = {
   list: (category?: CatalogCategory): Promise<CatalogItemResponse[]> => {
     const query = category ? `?category=${encodeURIComponent(category)}` : "";
     return apiRequest<CatalogItemResponse[]>(`/catalog${query}`);
+  },
+
+  listPage: (params?: {
+    readonly category?: CatalogCategory;
+    readonly activeOnly?: boolean;
+    readonly limit?: number;
+    readonly cursor?: string | null;
+  }): Promise<CursorPageResponse<CatalogItemResponse>> => {
+    const query = buildCursorQuery({
+      category: params?.category,
+      active_only: params?.activeOnly,
+      limit: params?.limit ?? 25,
+      cursor: params?.cursor,
+    });
+    return apiRequestPaginated<CatalogItemResponse>(`/catalog${query}`);
   },
 
   create: (
@@ -423,6 +490,17 @@ export const quotesApi = {
   listCustomers: (): Promise<CustomerResponse[]> =>
     apiRequest<CustomerResponse[]>("/customers"),
 
+  listCustomersPage: (params?: {
+    readonly limit?: number;
+    readonly cursor?: string | null;
+  }): Promise<CursorPageResponse<CustomerResponse>> => {
+    const query = buildCursorQuery({
+      limit: params?.limit ?? 25,
+      cursor: params?.cursor,
+    });
+    return apiRequestPaginated<CustomerResponse>(`/customers${query}`);
+  },
+
   createCustomer: (payload: CustomerCreateRequest): Promise<CustomerResponse> =>
     apiRequest<CustomerResponse>("/customers", {
       method: "POST",
@@ -444,6 +522,19 @@ export const quotesApi = {
   list: (status?: QuoteStatus): Promise<QuoteResponse[]> => {
     const query = status ? `?status=${encodeURIComponent(status)}` : "";
     return apiRequest<QuoteResponse[]>(`/quotes${query}`);
+  },
+
+  listPage: (params?: {
+    readonly status?: QuoteStatus;
+    readonly limit?: number;
+    readonly cursor?: string | null;
+  }): Promise<CursorPageResponse<QuoteResponse>> => {
+    const query = buildCursorQuery({
+      status: params?.status,
+      limit: params?.limit ?? 25,
+      cursor: params?.cursor,
+    });
+    return apiRequestPaginated<QuoteResponse>(`/quotes${query}`);
   },
 
   getById: (quoteId: string): Promise<QuoteResponse> =>
@@ -495,6 +586,19 @@ export const workOrdersApi = {
   list: (status?: WorkOrderStatus): Promise<WorkOrderResponse[]> => {
     const query = status ? `?status=${encodeURIComponent(status)}` : "";
     return apiRequest<WorkOrderResponse[]>(`/work-orders${query}`);
+  },
+
+  listPage: (params?: {
+    readonly status?: WorkOrderStatus;
+    readonly limit?: number;
+    readonly cursor?: string | null;
+  }): Promise<CursorPageResponse<WorkOrderResponse>> => {
+    const query = buildCursorQuery({
+      status: params?.status,
+      limit: params?.limit ?? 25,
+      cursor: params?.cursor,
+    });
+    return apiRequestPaginated<WorkOrderResponse>(`/work-orders${query}`);
   },
 
   getById: (workOrderId: string): Promise<WorkOrderResponse> =>

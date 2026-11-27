@@ -1,9 +1,9 @@
 # `PLAN.md` — Living Execution Roadmap & Task Tracker
 
 > **Current Session Handoff Notes:**
-> - **Active Phase:** Phase 12: Team, Account Settings & Customers Management (COMPLETE)
-> - **Completed in Current Turn:** Phase 12 (Tasks 12.1–12.2) completed and verified across all Quality Gates (ruff, mypy --strict, 45/45 pytest, tsc, eslint, Next.js build).
-> - **Next Immediate Action:** Proceed to Phase 13 (Cursor Pagination in Frontend).
+> - **Active Phase:** Phase 13: Cursor Pagination in Frontend (COMPLETE)
+> - **Completed in Current Turn:** Phase 13 (Task 13.1) completed and verified across all Frontend Quality Gates (tsc, eslint, Next.js build).
+> - **Next Immediate Action:** Proceed to Phase 14 (Transactional Email SMTP & Password Recovery).
 
 ---
 
@@ -363,7 +363,7 @@ docker compose -f docker-compose.dev.yml config
 ## Phase 13: Cursor Pagination in Frontend
 
 ### Tasks
-- [ ] **13.1: Read `X-Next-Cursor` / `X-Has-More` in `api-client.ts` & `useInfiniteQuery` in Lists**
+- [x] **13.1: Read `X-Next-Cursor` / `X-Has-More` in `api-client.ts` & `useInfiniteQuery` in Lists**
 
 ---
 

@@ -2,9 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Camera, CheckCircle2, QrCode, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { SimpleSelect } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workOrdersApi } from "@/lib/api-client";
@@ -32,15 +33,24 @@ export default function WorkOrdersListPage(): React.JSX.Element {
   const { user } = useAuth();
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
-  const workOrdersQuery = useQuery({
-    queryKey: ["work-orders"],
-    queryFn: () => workOrdersApi.list(),
+  const workOrdersQuery = useInfiniteQuery({
+    queryKey: ["work-orders", "page", statusFilter],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      workOrdersApi.listPage({
+        status:
+          statusFilter === "ALL"
+            ? undefined
+            : (statusFilter as WorkOrderStatus),
+        limit: 25,
+        cursor: pageParam,
+      }),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.nextCursor : undefined,
     enabled: Boolean(user),
   });
 
-  const workOrders = (workOrdersQuery.data ?? []).filter(
-    (wo) => statusFilter === "ALL" || wo.status === statusFilter
-  );
+  const workOrders = workOrdersQuery.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
     <div className="space-y-6">
@@ -211,6 +221,15 @@ export default function WorkOrdersListPage(): React.JSX.Element {
           })}
         </div>
       )}
+
+      <LoadMoreFooter
+        standalone
+        hasNextPage={workOrdersQuery.hasNextPage}
+        isFetchingNextPage={workOrdersQuery.isFetchingNextPage}
+        onLoadMore={() => void workOrdersQuery.fetchNextPage()}
+        loadedCount={workOrders.length}
+        itemLabel="ordem(ns) de serviço"
+      />
     </div>
   );
 }

@@ -2,7 +2,11 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -23,6 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { SimpleSelect } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -65,9 +70,18 @@ export default function QuotesListPage(): React.JSX.Element {
 
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
-  const quotesQuery = useQuery({
-    queryKey: ["quotes"],
-    queryFn: () => quotesApi.list(),
+  const quotesQuery = useInfiniteQuery({
+    queryKey: ["quotes", "page", statusFilter],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      quotesApi.listPage({
+        status:
+          statusFilter === "ALL" ? undefined : (statusFilter as QuoteStatus),
+        limit: 25,
+        cursor: pageParam,
+      }),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.nextCursor : undefined,
     enabled: Boolean(user),
   });
 
@@ -101,9 +115,7 @@ export default function QuotesListPage(): React.JSX.Element {
     toast.success("Link do cliente copiado.");
   };
 
-  const quotes = (quotesQuery.data ?? []).filter(
-    (q) => statusFilter === "ALL" || q.status === statusFilter
-  );
+  const quotes = quotesQuery.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
     <div className="space-y-8">
@@ -333,6 +345,14 @@ export default function QuotesListPage(): React.JSX.Element {
             </Table>
           </div>
         )}
+
+        <LoadMoreFooter
+          hasNextPage={quotesQuery.hasNextPage}
+          isFetchingNextPage={quotesQuery.isFetchingNextPage}
+          onLoadMore={() => void quotesQuery.fetchNextPage()}
+          loadedCount={quotes.length}
+          itemLabel="proposta(s)"
+        />
       </section>
     </div>
   );

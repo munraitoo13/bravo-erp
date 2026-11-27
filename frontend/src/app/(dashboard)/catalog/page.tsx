@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Download,
@@ -22,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { SimpleSelect } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -53,9 +58,21 @@ export default function CatalogPage(): React.JSX.Element {
   const [editingItem, setEditingItem] =
     useState<CatalogItemOwnerResponse | null>(null);
 
-  const catalogQuery = useQuery({
-    queryKey: ["catalog"],
-    queryFn: () => catalogApi.list(),
+  const catalogQuery = useInfiniteQuery({
+    queryKey: ["catalog", "page", selectedCategory, showInactive],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      catalogApi.listPage({
+        category:
+          selectedCategory === "ALL"
+            ? undefined
+            : (selectedCategory as CatalogCategory),
+        activeOnly: !showInactive,
+        limit: 25,
+        cursor: pageParam,
+      }),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.nextCursor : undefined,
     enabled: Boolean(user),
   });
 
@@ -114,18 +131,15 @@ export default function CatalogPage(): React.JSX.Element {
     },
   });
 
-  const allItems = catalogQuery.data ?? [];
+  const allItems = catalogQuery.data?.pages.flatMap((p) => p.items) ?? [];
   const items = allItems.filter((item) => {
-    const matchesActive = showInactive || item.is_active;
-    const matchesCategory =
-      selectedCategory === "ALL" || item.category === selectedCategory;
     const term = searchTerm.trim().toLowerCase();
-    const matchesSearch =
+    return (
       !term ||
       item.sku.toLowerCase().includes(term) ||
       item.name_pt_br.toLowerCase().includes(term) ||
-      item.brand.toLowerCase().includes(term);
-    return matchesActive && matchesCategory && matchesSearch;
+      item.brand.toLowerCase().includes(term)
+    );
   });
 
   const openCreateModal = (): void => {
@@ -437,6 +451,14 @@ export default function CatalogPage(): React.JSX.Element {
             </Table>
           </div>
         )}
+
+        <LoadMoreFooter
+          hasNextPage={catalogQuery.hasNextPage}
+          isFetchingNextPage={catalogQuery.isFetchingNextPage}
+          onLoadMore={() => void catalogQuery.fetchNextPage()}
+          loadedCount={allItems.length}
+          itemLabel="item(ns)"
+        />
       </section>
 
       {isOwner && (

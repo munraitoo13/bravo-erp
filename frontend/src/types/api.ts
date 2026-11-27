@@ -12,6 +12,12 @@ export interface SystemConfigResponse {
   readonly app_version: string;
 }
 
+export interface CursorPageResponse<TItem> {
+  readonly items: readonly TItem[];
+  readonly nextCursor: string | null;
+  readonly hasMore: boolean;
+}
+
 export type CatalogCategory =
   | "DVR"
   | "CAMERA_ANALOG"

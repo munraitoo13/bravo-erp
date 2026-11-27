@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Search } from "lucide-react";
 import { CustomerModal } from "@/components/customers/customer-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -42,13 +43,18 @@ export default function CustomersPage(): React.JSX.Element {
   const [editingCustomer, setEditingCustomer] =
     useState<CustomerResponse | null>(null);
 
-  const customersQuery = useQuery({
-    queryKey: ["customers"],
-    queryFn: () => quotesApi.listCustomers(),
+  const customersQuery = useInfiniteQuery({
+    queryKey: ["customers", "page"],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      quotesApi.listCustomersPage({ limit: 25, cursor: pageParam }),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.nextCursor : undefined,
     enabled: Boolean(user),
   });
 
-  const allCustomers = customersQuery.data ?? [];
+  const allCustomers =
+    customersQuery.data?.pages.flatMap((p) => p.items) ?? [];
   const filtered = allCustomers.filter((customer) => {
     const term = searchTerm.trim().toLowerCase();
     if (!term) return true;
@@ -219,6 +225,14 @@ export default function CustomersPage(): React.JSX.Element {
             </Table>
           </div>
         )}
+
+        <LoadMoreFooter
+          hasNextPage={customersQuery.hasNextPage}
+          isFetchingNextPage={customersQuery.isFetchingNextPage}
+          onLoadMore={() => void customersQuery.fetchNextPage()}
+          loadedCount={allCustomers.length}
+          itemLabel="cliente(s)"
+        />
       </section>
 
       {isOwner && (

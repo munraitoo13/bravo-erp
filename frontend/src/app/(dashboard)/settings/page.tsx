@@ -3,7 +3,11 @@
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -11,6 +15,7 @@ import { TeamMemberModal } from "@/components/settings/team-member-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -54,9 +59,13 @@ export default function SettingsPage(): React.JSX.Element {
 
   const [memberModalOpen, setMemberModalOpen] = useState<boolean>(false);
 
-  const teamQuery = useQuery({
-    queryKey: ["team-users"],
-    queryFn: () => tenantsApi.listUsers(),
+  const teamQuery = useInfiniteQuery({
+    queryKey: ["team-users", "page"],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      tenantsApi.listUsersPage({ limit: 25, cursor: pageParam }),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? lastPage.nextCursor : undefined,
     enabled: Boolean(user && isOwner),
   });
 
@@ -110,7 +119,7 @@ export default function SettingsPage(): React.JSX.Element {
     });
   };
 
-  const teamMembers = teamQuery.data ?? [];
+  const teamMembers = teamQuery.data?.pages.flatMap((p) => p.items) ?? [];
   const activeCount = teamMembers.filter((m) => m.is_active).length;
   const maxUsers = organization?.max_users ?? 10;
   const quotaReached = activeCount >= maxUsers;
@@ -260,6 +269,14 @@ export default function SettingsPage(): React.JSX.Element {
                   </Table>
                 </div>
               )}
+
+              <LoadMoreFooter
+                hasNextPage={teamQuery.hasNextPage}
+                isFetchingNextPage={teamQuery.isFetchingNextPage}
+                onLoadMore={() => void teamQuery.fetchNextPage()}
+                loadedCount={teamMembers.length}
+                itemLabel="membro(s)"
+              />
             </section>
           </TabsContent>
         )}
