@@ -9,8 +9,10 @@ import type {
   CatalogItemResponse,
   CatalogItemUpdateRequest,
   CatalogStarterImportResponse,
+  ChangePasswordRequest,
   CustomerCreateRequest,
   CustomerResponse,
+  CustomerUpdateRequest,
   DemoAuthResponse,
   DemoLoginRequest,
   DemoResetResponse,
@@ -30,7 +32,10 @@ import type {
   SizingCalculateRequest,
   SizingCalculateResponse,
   SystemConfigResponse,
+  TeamUserCreateRequest,
+  TeamUserStatusUpdateRequest,
   TenantRegisterRequest,
+  UserResponse,
   WorkOrderChecklistUpdateRequest,
   WorkOrderCompleteRequest,
   WorkOrderPhotoJsonUploadRequest,
@@ -342,6 +347,32 @@ export const authApi = {
       method: "POST",
       skipAuth: true,
     }),
+
+  changePassword: (payload: ChangePasswordRequest): Promise<void> =>
+    apiRequest<void>("/auth/change-password", {
+      method: "POST",
+      body: payload,
+    }),
+};
+
+export const tenantsApi = {
+  listUsers: (): Promise<UserResponse[]> =>
+    apiRequest<UserResponse[]>("/tenants/users"),
+
+  createUser: (payload: TeamUserCreateRequest): Promise<UserResponse> =>
+    apiRequest<UserResponse>("/tenants/users", {
+      method: "POST",
+      body: payload,
+    }),
+
+  updateUserStatus: (
+    userId: string,
+    payload: TeamUserStatusUpdateRequest
+  ): Promise<UserResponse> =>
+    apiRequest<UserResponse>(`/tenants/users/${userId}/status`, {
+      method: "PATCH",
+      body: payload,
+    }),
 };
 
 export const catalogApi = {
@@ -395,6 +426,18 @@ export const quotesApi = {
   createCustomer: (payload: CustomerCreateRequest): Promise<CustomerResponse> =>
     apiRequest<CustomerResponse>("/customers", {
       method: "POST",
+      body: payload,
+    }),
+
+  getCustomer: (customerId: string): Promise<CustomerResponse> =>
+    apiRequest<CustomerResponse>(`/customers/${customerId}`),
+
+  updateCustomer: (
+    customerId: string,
+    payload: CustomerUpdateRequest
+  ): Promise<CustomerResponse> =>
+    apiRequest<CustomerResponse>(`/customers/${customerId}`, {
+      method: "PATCH",
       body: payload,
     }),
 

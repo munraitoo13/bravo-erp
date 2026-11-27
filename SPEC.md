@@ -807,6 +807,8 @@ Similarly, `GET /api/v1/catalog` returns `CatalogItemOwnerResponse` (with `cost_
 | `POST /api/v1/sizing/calculate` | `OWNER`, `TECHNICIAN` | Runs CCTV Sizing Engine and returns storage, MHDX topology, electrical/voltage drop, and matched BOM |
 | `GET /api/v1/customers` | `OWNER`, `TECHNICIAN` | Lists tenant customers |
 | `POST /api/v1/customers` | `OWNER` | Creates a customer |
+| `GET /api/v1/customers/{id}` | `OWNER`, `TECHNICIAN` | Retrieves a single tenant customer by ID |
+| `PATCH /api/v1/customers/{id}` | `OWNER` | Updates customer details and structured address JSON |
 | `GET /api/v1/quotes` | `OWNER`, `TECHNICIAN` | Lists quotes (role-serialized) |
 | `POST /api/v1/quotes` | `OWNER` | Creates a quote (optionally seeded directly from `/sizing/calculate` output) |
 | `GET /api/v1/quotes/{id}` | `OWNER`, `TECHNICIAN` | Retrieves detailed quote + audit trail |

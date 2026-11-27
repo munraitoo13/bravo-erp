@@ -14,8 +14,10 @@ import {
   Menu,
   Package,
   RotateCcw,
+  Settings,
   Shield,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/lib/auth-context";
@@ -31,9 +33,11 @@ const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard", label: "Painel", icon: LayoutDashboard },
   { href: "/sizing", label: "Dimensionamento", icon: Calculator },
   { href: "/quotes", label: "Propostas", icon: FileText },
+  { href: "/customers", label: "Clientes", icon: Users },
   { href: "/work-orders", label: "Ordens de Serviço", icon: ClipboardList },
   { href: "/vault", label: "Garantias", icon: ShieldCheck },
   { href: "/catalog", label: "Catálogo", icon: Package },
+  { href: "/settings", label: "Configurações", icon: Settings },
 ];
 
 export function DashboardShell({

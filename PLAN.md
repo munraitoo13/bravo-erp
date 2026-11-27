@@ -1,9 +1,9 @@
 # `PLAN.md` — Living Execution Roadmap & Task Tracker
 
 > **Current Session Handoff Notes:**
-> - **Active Phase:** Phase 11: Full Catalog CRUD & Starter Catalog Import (COMPLETE)
-> - **Completed in Current Turn:** Phase 11 (Tasks 11.1–11.2) completed and verified across all Quality Gates (ruff, mypy --strict, 44/44 pytest, tsc, eslint, Next.js build).
-> - **Next Immediate Action:** Proceed to Phase 12 (Team, Account Settings & Customers Management).
+> - **Active Phase:** Phase 12: Team, Account Settings & Customers Management (COMPLETE)
+> - **Completed in Current Turn:** Phase 12 (Tasks 12.1–12.2) completed and verified across all Quality Gates (ruff, mypy --strict, 45/45 pytest, tsc, eslint, Next.js build).
+> - **Next Immediate Action:** Proceed to Phase 13 (Cursor Pagination in Frontend).
 
 ---
 
@@ -355,8 +355,8 @@ docker compose -f docker-compose.dev.yml config
 ## Phase 12: Team, Account Settings & Customers Management
 
 ### Tasks
-- [ ] **12.1: Backend Customer Detail/Update (`GET/PATCH /api/v1/customers/{id}`)**
-- [ ] **12.2: Frontend `/customers` and `/settings` (Team Management & Change Password)**
+- [x] **12.1: Backend Customer Detail/Update (`GET/PATCH /api/v1/customers/{id}`)**
+- [x] **12.2: Frontend `/customers` and `/settings` (Team Management & Change Password)**
 
 ---
 

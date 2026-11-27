@@ -22,6 +22,18 @@ class CustomerCreateRequest(BaseModel):
     address_json: dict[str, object] = Field(default_factory=dict)
 
 
+class CustomerUpdateRequest(BaseModel):
+    """Request payload for partially updating a tenant Customer."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+    document_cpf_cnpj: str | None = Field(default=None, min_length=11, max_length=20)
+    phone_whatsapp: str | None = Field(default=None, min_length=8, max_length=30)
+    email: EmailStr | None = None
+    address_json: dict[str, object] | None = None
+
+
 class CustomerResponse(BaseModel):
     """Customer details embedded in Quote responses and customer listings."""
 

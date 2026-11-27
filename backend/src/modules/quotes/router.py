@@ -17,6 +17,7 @@ from src.modules.quotes.models import QuoteStatus
 from src.modules.quotes.schemas import (
     CustomerCreateRequest,
     CustomerResponse,
+    CustomerUpdateRequest,
     PublicQuoteApproveRequest,
     QuoteCreateRequest,
     QuoteOwnerResponse,
@@ -75,6 +76,36 @@ async def create_customer(
 ) -> CustomerResponse:
     """Create a new customer for the current tenant organization (OWNER only)."""
     return await service.create_customer(ctx, payload)
+
+
+@router.get(
+    "/customers/{customer_id}",
+    response_model=CustomerResponse,
+)
+async def get_customer(
+    customer_id: UUID,
+    ctx: Annotated[
+        CurrentTenantContext,
+        Depends(require_role(UserRole.OWNER, UserRole.TECHNICIAN)),
+    ],
+    service: Annotated[QuoteService, Depends(get_quote_service)],
+) -> CustomerResponse:
+    """Retrieve a single customer for the current tenant organization."""
+    return await service.get_customer(ctx, customer_id)
+
+
+@router.patch(
+    "/customers/{customer_id}",
+    response_model=CustomerResponse,
+)
+async def update_customer(
+    customer_id: UUID,
+    payload: CustomerUpdateRequest,
+    ctx: Annotated[CurrentTenantContext, Depends(require_role(UserRole.OWNER))],
+    service: Annotated[QuoteService, Depends(get_quote_service)],
+) -> CustomerResponse:
+    """Update customer details for the current tenant organization (OWNER only)."""
+    return await service.update_customer(ctx, customer_id, payload)
 
 
 @router.get(

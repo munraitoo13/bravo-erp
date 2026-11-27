@@ -37,6 +37,7 @@ from src.modules.quotes.schemas import (
     AuditLogResponse,
     CustomerCreateRequest,
     CustomerResponse,
+    CustomerUpdateRequest,
     QuoteCreateRequest,
     QuoteItemOwnerResponse,
     QuoteItemPublicResponse,
@@ -311,6 +312,55 @@ class QuoteService:
         await self._session.refresh(customer)
         logger.info(
             "customer_created",
+            customer_id=str(customer.id),
+            organization_id=str(ctx.organization_id),
+        )
+        return CustomerResponse.model_validate(customer)
+
+    async def get_customer(
+        self,
+        ctx: CurrentTenantContext,
+        customer_id: UUID,
+    ) -> CustomerResponse:
+        """Retrieve a single customer scoped to the current tenant organization."""
+        customer = await self._repo.get_customer_by_id(ctx.organization_id, customer_id)
+        if customer is None:
+            raise ResourceNotFoundError(
+                detail=f"Customer '{customer_id}' was not found in this organization.",
+                errors=[{"customer_id": str(customer_id)}],
+            )
+        return CustomerResponse.model_validate(customer)
+
+    async def update_customer(
+        self,
+        ctx: CurrentTenantContext,
+        customer_id: UUID,
+        payload: CustomerUpdateRequest,
+    ) -> CustomerResponse:
+        """Update an existing customer's contact details or structured address."""
+        customer = await self._repo.get_customer_by_id(ctx.organization_id, customer_id)
+        if customer is None:
+            raise ResourceNotFoundError(
+                detail=f"Customer '{customer_id}' was not found in this organization.",
+                errors=[{"customer_id": str(customer_id)}],
+            )
+
+        if payload.name is not None:
+            customer.name = payload.name
+        if payload.document_cpf_cnpj is not None:
+            customer.document_cpf_cnpj = payload.document_cpf_cnpj
+        if payload.phone_whatsapp is not None:
+            customer.phone_whatsapp = payload.phone_whatsapp
+        if payload.email is not None:
+            customer.email = str(payload.email)
+        if payload.address_json is not None:
+            customer.address_json = payload.address_json
+
+        await self._session.flush()
+        await self._session.commit()
+        await self._session.refresh(customer)
+        logger.info(
+            "customer_updated",
             customer_id=str(customer.id),
             organization_id=str(ctx.organization_id),
         )

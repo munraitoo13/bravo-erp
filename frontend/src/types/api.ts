@@ -112,6 +112,22 @@ export interface TenantRegisterRequest {
   readonly owner_password: string;
 }
 
+export interface TeamUserCreateRequest {
+  readonly email: string;
+  readonly full_name: string;
+  readonly password: string;
+  readonly role: "OWNER" | "TECHNICIAN";
+}
+
+export interface TeamUserStatusUpdateRequest {
+  readonly is_active: boolean;
+}
+
+export interface ChangePasswordRequest {
+  readonly current_password: string;
+  readonly new_password: string;
+}
+
 export interface UserResponse {
   readonly id: string;
   readonly organization_id: string;
@@ -386,6 +402,14 @@ export interface CustomerCreateRequest {
   readonly document_cpf_cnpj: string;
   readonly phone_whatsapp: string;
   readonly email: string;
+  readonly address_json?: Readonly<Record<string, unknown>>;
+}
+
+export interface CustomerUpdateRequest {
+  readonly name?: string;
+  readonly document_cpf_cnpj?: string;
+  readonly phone_whatsapp?: string;
+  readonly email?: string;
   readonly address_json?: Readonly<Record<string, unknown>>;
 }
 
