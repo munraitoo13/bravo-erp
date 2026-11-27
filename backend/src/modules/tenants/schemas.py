@@ -101,6 +101,33 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=10, max_length=128)
 
 
+class ForgotPasswordRequest(BaseModel):
+    """Public password recovery request payload."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    email: EmailStr
+    organization_slug: str | None = Field(default=None, max_length=80)
+
+
+class ForgotPasswordResponse(BaseModel):
+    """Non-leaking confirmation returned by POST /api/v1/auth/forgot-password."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: Literal["accepted"] = "accepted"
+    message: str
+
+
+class ResetPasswordRequest(BaseModel):
+    """Public password reset payload consuming a single-use recovery token."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    token: str = Field(min_length=16, max_length=256)
+    new_password: str = Field(min_length=10, max_length=128)
+
+
 class AuthTokenResponse(BaseModel):
     """JWT access token and user/organization profile returned on login."""
 

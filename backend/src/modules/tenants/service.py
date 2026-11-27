@@ -1,5 +1,6 @@
 """Authentication, tenant resolution, and 1-Click Recruiter Demo orchestration service."""
 
+import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import get_settings
 from src.core.dependencies import CurrentTenantContext
+from src.core.email import EmailSender, build_password_reset_email, get_email_sender
 from src.core.exceptions import (
     AuthenticationFailedError,
     DomainValidationError,
@@ -22,7 +24,7 @@ from src.core.security import (
     hash_refresh_token,
     verify_password,
 )
-from src.modules.tenants.models import Organization, RefreshToken, User
+from src.modules.tenants.models import Organization, PasswordResetToken, RefreshToken, User
 from src.modules.tenants.repository import TenantRepository
 from src.modules.tenants.schemas import (
     AuthMeResponse,
@@ -31,8 +33,11 @@ from src.modules.tenants.schemas import (
     DemoAuthResponse,
     DemoLoginRequest,
     DemoResetResponse,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     LoginRequest,
     OrganizationResponse,
+    ResetPasswordRequest,
     TeamUserCreateRequest,
     TeamUserStatusUpdateRequest,
     TenantRegisterRequest,
@@ -512,3 +517,97 @@ class TenantAuthService:
             user_id=str(ctx.user_id),
         )
         return access_token, raw_refresh
+
+    async def request_password_reset(
+        self,
+        payload: ForgotPasswordRequest,
+        *,
+        email_sender: EmailSender | None = None,
+    ) -> ForgotPasswordResponse:
+        """Issue a single-use password reset token and dispatch email without leaking existence."""
+        generic_message = (
+            "Se o e-mail estiver cadastrado, enviaremos as instruções de redefinição em instantes."
+        )
+        normalized_slug = payload.organization_slug.strip() if payload.organization_slug else None
+        matches = await self._repo.get_users_by_email(
+            str(payload.email),
+            organization_slug=normalized_slug or None,
+        )
+        active_matches = [(u, org) for (u, org) in matches if u.is_active]
+
+        if len(active_matches) != 1:
+            logger.info(
+                "password_reset_skipped_no_unique_match",
+                match_count=len(active_matches),
+                has_org_slug=bool(normalized_slug),
+            )
+            return ForgotPasswordResponse(message=generic_message)
+
+        user, organization = active_matches[0]
+        settings = get_settings()
+        now = datetime.now(UTC)
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hash_refresh_token(raw_token)
+        expires_at = now + timedelta(minutes=settings.password_reset_token_expire_minutes)
+
+        await self._repo.invalidate_unused_password_reset_tokens(user.id, used_at=now)
+        await self._repo.add_password_reset_token(
+            PasswordResetToken(
+                organization_id=organization.id,
+                user_id=user.id,
+                token_hash=token_hash,
+                expires_at=expires_at,
+            )
+        )
+        await self._session.commit()
+
+        reset_url = f"{settings.public_app_url.rstrip('/')}/reset-password/{raw_token}"
+        sender = email_sender or get_email_sender()
+        try:
+            await sender.send_email(
+                build_password_reset_email(
+                    to_email=user.email,
+                    full_name=user.full_name,
+                    organization_name=organization.name,
+                    reset_url=reset_url,
+                    expire_minutes=settings.password_reset_token_expire_minutes,
+                )
+            )
+        except Exception as exc:
+            logger.error(
+                "password_reset_email_failed",
+                user_id=str(user.id),
+                organization_id=str(organization.id),
+                error=str(exc),
+            )
+
+        return ForgotPasswordResponse(message=generic_message)
+
+    async def reset_password(self, payload: ResetPasswordRequest) -> None:
+        """Consume a valid single-use reset token, update password, and revoke refresh tokens."""
+        now = datetime.now(UTC)
+        token_row = await self._repo.get_password_reset_token_by_hash(
+            hash_refresh_token(payload.token)
+        )
+        if token_row is None or token_row.used_at is not None or token_row.expires_at <= now:
+            raise DomainValidationError(
+                detail="Link de redefinição inválido ou expirado.",
+                errors=[{"reason": "invalid_or_expired_reset_token"}],
+            )
+
+        user = await self._repo.get_user_by_id(token_row.organization_id, token_row.user_id)
+        if user is None or not user.is_active:
+            raise DomainValidationError(
+                detail="Link de redefinição inválido ou expirado.",
+                errors=[{"reason": "invalid_or_expired_reset_token"}],
+            )
+
+        user.password_hash = hash_password(payload.new_password)
+        token_row.used_at = now
+        await self._repo.revoke_all_user_refresh_tokens(user.id)
+        await self._session.commit()
+        logger.info(
+            "password_reset_completed",
+            user_id=str(user.id),
+            organization_id=str(token_row.organization_id),
+        )

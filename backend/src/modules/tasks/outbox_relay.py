@@ -7,14 +7,23 @@ from uuid import UUID
 import structlog
 from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from src.core.broker import broker
 from src.core.config import get_settings
 from src.core.database import async_session_factory
+from src.core.email import (
+    build_quote_sent_email,
+    build_warranty_expiring_email,
+    get_email_sender,
+)
 from src.core.exceptions import DomainError
+from src.core.security import UserRole
 from src.core.storage import StorageClient
-from src.modules.quotes.models import OutboxEvent, OutboxStatus
+from src.modules.quotes.models import OutboxEvent, OutboxStatus, Quote
 from src.modules.tasks.pdf_generator import generate_and_store_quote_pdf
+from src.modules.tenants.models import Organization, User
+from src.modules.work_orders.models import WorkOrder
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger(__name__)
 
@@ -39,6 +48,90 @@ class OutboxRelaySummary:
     processed_event_ids: tuple[UUID, ...]
 
 
+async def _send_quote_sent_notification(session: AsyncSession, quote_id: UUID) -> None:
+    """Send proposal email to the customer when QuoteSentEvent is processed."""
+    quote = await session.scalar(
+        select(Quote).options(selectinload(Quote.customer)).where(Quote.id == quote_id)
+    )
+    if quote is None or not quote.customer.email:
+        return
+    organization = await session.scalar(
+        select(Organization).where(Organization.id == quote.organization_id)
+    )
+    if organization is None:
+        return
+
+    settings = get_settings()
+    public_url = f"{settings.public_app_url.rstrip('/')}/p/{quote.public_token}"
+    total_reais = quote.total_sale_cents / 100
+    total_brl = f"R$ {total_reais:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    await get_email_sender().send_email(
+        build_quote_sent_email(
+            to_email=quote.customer.email,
+            customer_name=quote.customer.name,
+            organization_name=organization.name,
+            public_quote_url=public_url,
+            total_brl=total_brl,
+        )
+    )
+
+
+async def _send_warranty_expiring_notifications(
+    session: AsyncSession,
+    event: OutboxEvent,
+) -> None:
+    """Send 11-month warranty renewal alert emails to active OWNER users."""
+    raw_wo_id = event.payload.get("work_order_id")
+    if not isinstance(raw_wo_id, str) or not raw_wo_id:
+        return
+    try:
+        wo_uuid = UUID(raw_wo_id)
+    except ValueError:
+        return
+    work_order = await session.scalar(
+        select(WorkOrder)
+        .options(selectinload(WorkOrder.quote).selectinload(Quote.customer))
+        .where(WorkOrder.id == wo_uuid)
+    )
+    if work_order is None:
+        return
+    organization = await session.scalar(
+        select(Organization).where(Organization.id == work_order.organization_id)
+    )
+    if organization is None:
+        return
+
+    owners = (
+        await session.scalars(
+            select(User).where(
+                User.organization_id == work_order.organization_id,
+                User.role == UserRole.OWNER,
+                User.is_active.is_(True),
+            )
+        )
+    ).all()
+    if not owners:
+        return
+
+    settings = get_settings()
+    dashboard_url = f"{settings.public_app_url.rstrip('/')}/vault"
+    expires_str = str(
+        work_order.warranty_expires_at or event.payload.get("warranty_expires_at", "")
+    )
+    sender = get_email_sender()
+    for owner in owners:
+        await sender.send_email(
+            build_warranty_expiring_email(
+                to_email=owner.email,
+                owner_name=owner.full_name,
+                organization_name=organization.name,
+                customer_name=work_order.quote.customer.name,
+                warranty_expires_at=expires_str,
+                dashboard_url=dashboard_url,
+            )
+        )
+
+
 async def _dispatch_outbox_event(
     session: AsyncSession,
     event: OutboxEvent,
@@ -52,14 +145,18 @@ async def _dispatch_outbox_event(
             raise DomainError(
                 detail=f"OutboxEvent '{event.id}' missing 'quote_id' in payload.",
             )
+        quote_uuid = UUID(raw_quote_id)
         await generate_and_store_quote_pdf(
             session,
-            UUID(raw_quote_id),
+            quote_uuid,
             storage_client=storage_client,
         )
+        if event.event_type == "QuoteSentEvent":
+            await _send_quote_sent_notification(session, quote_uuid)
         return
 
     if event.event_type == "WarrantyExpiringAlertEvent":
+        await _send_warranty_expiring_notifications(session, event)
         logger.info(
             "warranty_expiring_alert_processed",
             outbox_event_id=str(event.id),

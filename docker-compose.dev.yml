@@ -72,6 +72,14 @@ services:
       "
     restart: "no"
 
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: bravo-erp-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
   migrate-and-seed:
     build:
       context: ./backend
@@ -128,6 +136,10 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_secret}
       MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-bravo-erp}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-bravo-erp-dev-super-secret-jwt-key-change-in-prod-2026}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@bravo-erp.local}
+      SMTP_USE_TLS: "false"
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
@@ -177,6 +189,10 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_secret}
       MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-bravo-erp}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-bravo-erp-dev-super-secret-jwt-key-change-in-prod-2026}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@bravo-erp.local}
+      SMTP_USE_TLS: "false"
     volumes:
       - ./backend/src:/app/src:rw
       - ./backend/tests:/app/tests:rw

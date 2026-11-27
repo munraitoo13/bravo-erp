@@ -796,6 +796,8 @@ Similarly, `GET /api/v1/catalog` returns `CatalogItemOwnerResponse` (with `cost_
 | `GET /api/v1/health/live` | Public | Liveness probe returning service status and `correlation_id` |
 | `GET /api/v1/health/ready` | Public | Readiness probe verifying PostgreSQL and Redis connectivity |
 | `POST /api/v1/auth/login` | Public | Standard email/password login returning JWT access token + user profile |
+| `POST /api/v1/auth/forgot-password` | Public | Rate-limited generic password reset request dispatching a single-use SHA-256 token via SMTP |
+| `POST /api/v1/auth/reset-password` | Public | Rate-limited password reset consuming a valid single-use token and revoking active refresh tokens |
 | `POST /api/v1/auth/demo-login` | Public | **1-Click Recruiter Demo Login:** Accepts `{"persona": "OWNER" \| "TECHNICIAN" \| "PUBLIC_CLIENT"}` and returns instant JWT or Demo Public Quote token |
 | `POST /api/v1/auth/demo-reset` | `OWNER`, Public Demo | Restores Demo Tenant inventory, quotes, and work orders to clean initial seed state |
 | `GET /api/v1/auth/me` | `OWNER`, `TECHNICIAN` | Returns current authenticated user and organization metadata |

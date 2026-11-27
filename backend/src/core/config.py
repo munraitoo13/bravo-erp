@@ -62,6 +62,17 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 15
     jwt_refresh_token_expire_days: int = 7
+    password_reset_token_expire_minutes: int = 30
+
+    # Transactional Email (SMTP)
+    smtp_host: str = ""
+    smtp_port: int = 1025
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = "noreply@bravo-erp.local"
+    smtp_from_name: str = "Bravo ERP"
+    smtp_use_tls: bool = False
+    smtp_use_ssl: bool = False
 
     # Production Safety & Edge Hardening
     enable_demo_mode: bool | None = None
@@ -99,6 +110,11 @@ class Settings(BaseSettings):
         if self.cookie_secure is not None:
             return self.cookie_secure
         return self.environment == "production"
+
+    @property
+    def smtp_configured(self) -> bool:
+        """Whether an SMTP host is configured for transactional email delivery."""
+        return bool(self.smtp_host.strip())
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":

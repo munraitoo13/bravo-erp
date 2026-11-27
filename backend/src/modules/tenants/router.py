@@ -24,8 +24,11 @@ from src.modules.tenants.schemas import (
     DemoAuthResponse,
     DemoLoginRequest,
     DemoResetResponse,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     LoginRequest,
     RefreshTokenRequest,
+    ResetPasswordRequest,
     TeamUserCreateRequest,
     TeamUserStatusUpdateRequest,
     TenantRegisterRequest,
@@ -39,6 +42,12 @@ tenants_router = APIRouter(prefix="/tenants", tags=["tenants"])
 _login_rate_limit = create_rate_limiter(scope="auth_login", max_requests=10, window_seconds=60)
 _refresh_rate_limit = create_rate_limiter(scope="auth_refresh", max_requests=30, window_seconds=60)
 _register_rate_limit = create_rate_limiter(scope="auth_register", max_requests=5, window_seconds=60)
+_forgot_password_rate_limit = create_rate_limiter(
+    scope="auth_forgot_password", max_requests=5, window_seconds=60
+)
+_reset_password_rate_limit = create_rate_limiter(
+    scope="auth_reset_password", max_requests=10, window_seconds=60
+)
 
 
 def _set_auth_cookies(
@@ -218,6 +227,34 @@ async def change_password(
         access_token=access_token,
         refresh_token=raw_refresh,
     )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/forgot-password",
+    response_model=ForgotPasswordResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(_forgot_password_rate_limit)],
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    service: Annotated[TenantAuthService, Depends(get_tenant_auth_service)],
+) -> ForgotPasswordResponse:
+    """Request a single-use password reset email without leaking account existence."""
+    return await service.request_password_reset(payload)
+
+
+@router.post(
+    "/reset-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(_reset_password_rate_limit)],
+)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    service: Annotated[TenantAuthService, Depends(get_tenant_auth_service)],
+) -> Response:
+    """Consume a valid single-use reset token and update the user's password."""
+    await service.reset_password(payload)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

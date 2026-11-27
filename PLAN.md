@@ -1,9 +1,9 @@
 # `PLAN.md` — Living Execution Roadmap & Task Tracker
 
 > **Current Session Handoff Notes:**
-> - **Active Phase:** Phase 13: Cursor Pagination in Frontend (COMPLETE)
-> - **Completed in Current Turn:** Phase 13 (Task 13.1) completed and verified across all Frontend Quality Gates (tsc, eslint, Next.js build).
-> - **Next Immediate Action:** Proceed to Phase 14 (Transactional Email SMTP & Password Recovery).
+> - **Active Phase:** Phase 14: Transactional Email (SMTP) & Password Recovery (COMPLETE)
+> - **Completed in Current Turn:** Phase 14 (Tasks 14.1–14.2) completed and verified across all Quality Gates (ruff, mypy --strict, 47/47 pytest, tsc, eslint, Next.js build, dev & prod Docker Compose configs).
+> - **Next Immediate Action:** All roadmap phases (10–14) are complete and ready for review, push, and merge to `main`.
 
 ---
 
@@ -370,5 +370,5 @@ docker compose -f docker-compose.dev.yml config
 ## Phase 14: Transactional Email (SMTP) & Password Recovery
 
 ### Tasks
-- [ ] **14.1: SMTP `EmailSender`, `password_reset_tokens` Migration & Auth Recovery Endpoints**
-- [ ] **14.2: Outbox Email Dispatch (`QuoteSentEvent`, `WarrantyExpiringAlertEvent`) & Frontend Recovery Pages**
+- [x] **14.1: SMTP `EmailSender`, `password_reset_tokens` Migration & Auth Recovery Endpoints**
+- [x] **14.2: Outbox Email Dispatch (`QuoteSentEvent`, `WarrantyExpiringAlertEvent`) & Frontend Recovery Pages**

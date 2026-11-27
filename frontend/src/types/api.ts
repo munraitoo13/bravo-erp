@@ -134,6 +134,21 @@ export interface ChangePasswordRequest {
   readonly new_password: string;
 }
 
+export interface ForgotPasswordRequest {
+  readonly email: string;
+  readonly organization_slug?: string | null;
+}
+
+export interface ForgotPasswordResponse {
+  readonly status: "accepted";
+  readonly message: string;
+}
+
+export interface ResetPasswordRequest {
+  readonly token: string;
+  readonly new_password: string;
+}
+
 export interface UserResponse {
   readonly id: string;
   readonly organization_id: string;

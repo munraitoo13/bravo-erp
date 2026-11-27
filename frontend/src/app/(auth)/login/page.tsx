@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -300,6 +301,15 @@ export default function LoginPage(): React.JSX.Element {
               >
                 {loginForm.formState.isSubmitting ? "Entrando..." : "Entrar"}
               </Button>
+
+              <div className="pt-1 text-center">
+                <Link
+                  href="/forgot-password"
+                  className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+                >
+                  Esqueci minha senha
+                </Link>
+              </div>
             </form>
           ) : (
             <form

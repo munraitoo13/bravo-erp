@@ -19,6 +19,8 @@ import type {
   DemoResetResponse,
   DocumentVerificationResponse,
   ExpiringWarrantyItemResponse,
+  ForgotPasswordRequest,
+  ForgotPasswordResponse,
   InstalledSerialCreateRequest,
   InstalledSerialResponse,
   LoginRequest,
@@ -30,6 +32,7 @@ import type {
   QuotePublicResponse,
   QuoteResponse,
   QuoteStatus,
+  ResetPasswordRequest,
   SizingCalculateRequest,
   SizingCalculateResponse,
   SystemConfigResponse,
@@ -393,6 +396,22 @@ export const authApi = {
     apiRequest<void>("/auth/change-password", {
       method: "POST",
       body: payload,
+    }),
+
+  forgotPassword: (
+    payload: ForgotPasswordRequest
+  ): Promise<ForgotPasswordResponse> =>
+    apiRequest<ForgotPasswordResponse>("/auth/forgot-password", {
+      method: "POST",
+      body: payload,
+      skipAuth: true,
+    }),
+
+  resetPassword: (payload: ResetPasswordRequest): Promise<void> =>
+    apiRequest<void>("/auth/reset-password", {
+      method: "POST",
+      body: payload,
+      skipAuth: true,
     }),
 };
 

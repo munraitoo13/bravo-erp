@@ -30,7 +30,7 @@ def _get_tenant_scoped_models() -> tuple[type[object], ...]:
     """Lazily load all tenant-scoped ORM models to avoid circular import cycles."""
     from src.modules.catalog.models import CatalogItem
     from src.modules.quotes.models import AuditLog, Customer, OutboxEvent, Quote
-    from src.modules.tenants.models import RefreshToken, User
+    from src.modules.tenants.models import PasswordResetToken, RefreshToken, User
     from src.modules.work_orders.models import InstalledSerial, WorkOrder
 
     return (
@@ -43,6 +43,7 @@ def _get_tenant_scoped_models() -> tuple[type[object], ...]:
         OutboxEvent,
         User,
         RefreshToken,
+        PasswordResetToken,
     )
 
 
