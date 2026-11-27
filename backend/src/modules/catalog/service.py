@@ -20,6 +20,7 @@ from src.modules.catalog.schemas import (
     CatalogItemOwnerResponse,
     CatalogItemTechnicianResponse,
     CatalogItemUpdateRequest,
+    CatalogStarterImportResponse,
     validate_specs_for_category,
 )
 
@@ -214,4 +215,52 @@ class CatalogService:
             "catalog_item_soft_deleted",
             catalog_item_id=str(item.id),
             sku=item.sku,
+        )
+
+    async def import_starter_catalog(
+        self,
+        ctx: CurrentTenantContext,
+    ) -> CatalogStarterImportResponse:
+        """Idempotently import the starter Intelbras/WD Purple/Condutti catalog with 0 stock."""
+        from src.seed.demo_seeder import SEED_CATALOG_DEFINITIONS
+
+        existing_skus = await self._repo.list_skus(ctx.organization_id)
+        imported_count = 0
+        skipped_count = 0
+
+        for defn in SEED_CATALOG_DEFINITIONS:
+            if defn.sku in existing_skus:
+                skipped_count += 1
+                continue
+
+            validated_specs = validate_specs_for_category(defn.category, dict(defn.specs))
+            item = CatalogItem(
+                organization_id=ctx.organization_id,
+                sku=defn.sku,
+                name_pt_br=defn.name_pt_br,
+                category=defn.category,
+                brand=defn.brand,
+                cost_price_cents=defn.cost_price_cents,
+                sale_price_cents=defn.sale_price_cents,
+                stock_quantity=0,
+                reserved_quantity=0,
+                specs=validated_specs,
+                is_seed_protected=False,
+                is_active=True,
+            )
+            await self._repo.add(item)
+            existing_skus.add(defn.sku)
+            imported_count += 1
+
+        await self._session.commit()
+        logger.info(
+            "catalog_starter_imported",
+            organization_id=str(ctx.organization_id),
+            imported_count=imported_count,
+            skipped_count=skipped_count,
+        )
+        return CatalogStarterImportResponse(
+            imported_count=imported_count,
+            skipped_count=skipped_count,
+            total_definitions=len(SEED_CATALOG_DEFINITIONS),
         )

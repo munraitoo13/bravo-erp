@@ -108,3 +108,29 @@ export function sanitizeSlugInput(raw: string): string {
     .replace(/^-+/, "")
     .slice(0, 80);
 }
+
+export function centsToBrlInput(cents: number): string {
+  const safeCents = Math.max(0, Math.round(cents));
+  const reais = Math.floor(safeCents / 100);
+  const centavos = String(safeCents % 100).padStart(2, "0");
+  const reaisFormatted = reais
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${reaisFormatted},${centavos}`;
+}
+
+export function formatCentsInput(raw: string): string {
+  const digits = onlyDigits(raw).slice(0, 11);
+  if (digits.length === 0) {
+    return "0,00";
+  }
+  return centsToBrlInput(Number(digits));
+}
+
+export function parseBrlInputToCents(formatted: string): number {
+  const digits = onlyDigits(formatted).slice(0, 11);
+  if (digits.length === 0) {
+    return 0;
+  }
+  return Number(digits);
+}

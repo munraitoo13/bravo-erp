@@ -1,9 +1,9 @@
 # `PLAN.md` — Living Execution Roadmap & Task Tracker
 
 > **Current Session Handoff Notes:**
-> - **Active Phase:** Phase 10: Environment Separation (`dev` vs `prod`) & Prod Docker Hardening (COMPLETE)
-> - **Completed in Current Turn:** Phase 10 (Tasks 10.1–10.4) completed and verified across all Quality Gates (ruff, mypy --strict, 43/43 pytest, tsc, eslint, Next.js standalone build, dev & prod Docker Compose configs).
-> - **Next Immediate Action:** Review/validate `dev` and `prod` locally, then proceed to Phase 11 (Full Catalog CRUD & Starter Catalog Import).
+> - **Active Phase:** Phase 11: Full Catalog CRUD & Starter Catalog Import (COMPLETE)
+> - **Completed in Current Turn:** Phase 11 (Tasks 11.1–11.2) completed and verified across all Quality Gates (ruff, mypy --strict, 44/44 pytest, tsc, eslint, Next.js build).
+> - **Next Immediate Action:** Proceed to Phase 12 (Team, Account Settings & Customers Management).
 
 ---
 
@@ -347,8 +347,8 @@ docker compose -f docker-compose.dev.yml config
 ## Phase 11: Full Catalog CRUD & Starter Catalog Import
 
 ### Tasks
-- [ ] **11.1: Backend Starter Catalog Import (`POST /api/v1/catalog/import-starter`) & Inactive Filter**
-- [ ] **11.2: Frontend Catalog Create/Edit Modal (with Dynamic Category Specs) & Starter Import**
+- [x] **11.1: Backend Starter Catalog Import (`POST /api/v1/catalog/import-starter`) & Inactive Filter**
+- [x] **11.2: Frontend Catalog Create/Edit Modal (with Dynamic Category Specs) & Starter Import**
 
 ---
 

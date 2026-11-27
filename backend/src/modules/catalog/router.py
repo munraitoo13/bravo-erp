@@ -16,6 +16,7 @@ from src.modules.catalog.schemas import (
     CatalogItemOwnerResponse,
     CatalogItemTechnicianResponse,
     CatalogItemUpdateRequest,
+    CatalogStarterImportResponse,
 )
 from src.modules.catalog.service import CatalogItemRoleResponse, CatalogService
 
@@ -55,6 +56,18 @@ async def list_catalog(
     )
     apply_cursor_headers(response, next_cursor=page.next_cursor, has_more=page.has_more)
     return page.items
+
+
+@router.post(
+    "/import-starter",
+    response_model=CatalogStarterImportResponse,
+)
+async def import_starter_catalog(
+    ctx: Annotated[CurrentTenantContext, Depends(require_role(UserRole.OWNER))],
+    service: Annotated[CatalogService, Depends(get_catalog_service)],
+) -> CatalogStarterImportResponse:
+    """Idempotently import the starter CCTV catalog with zero initial stock (OWNER only)."""
+    return await service.import_starter_catalog(ctx)
 
 
 @router.get(

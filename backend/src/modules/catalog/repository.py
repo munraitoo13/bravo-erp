@@ -38,6 +38,12 @@ class CatalogRepository:
         result = await self._session.scalars(stmt)
         return result.all()
 
+    async def list_skus(self, organization_id: UUID) -> set[str]:
+        """Return all existing SKUs for the given tenant organization."""
+        stmt = select(CatalogItem.sku).where(CatalogItem.organization_id == organization_id)
+        result = await self._session.scalars(stmt)
+        return set(result.all())
+
     async def get_by_id(
         self,
         organization_id: UUID,

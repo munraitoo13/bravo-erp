@@ -222,6 +222,12 @@ export interface CatalogItemUpdateRequest {
   readonly is_active?: boolean;
 }
 
+export interface CatalogStarterImportResponse {
+  readonly imported_count: number;
+  readonly skipped_count: number;
+  readonly total_definitions: number;
+}
+
 /**
  * CCTV Engineering & Sizing Engine DTOs
  */

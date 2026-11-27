@@ -8,6 +8,7 @@ import type {
   CatalogItemOwnerResponse,
   CatalogItemResponse,
   CatalogItemUpdateRequest,
+  CatalogStarterImportResponse,
   CustomerCreateRequest,
   CustomerResponse,
   DemoAuthResponse,
@@ -369,6 +370,11 @@ export const catalogApi = {
   delete: (itemId: string): Promise<void> =>
     apiRequest<void>(`/catalog/${itemId}`, {
       method: "DELETE",
+    }),
+
+  importStarter: (): Promise<CatalogStarterImportResponse> =>
+    apiRequest<CatalogStarterImportResponse>("/catalog/import-starter", {
+      method: "POST",
     }),
 };
 

@@ -1,6 +1,9 @@
 """Pytest fixtures providing isolated PostgreSQL 17 Testcontainers and FastAPI AsyncClient."""
 
+import os
 from collections.abc import AsyncGenerator, Generator
+
+os.environ["ENVIRONMENT"] = "test"
 
 import pytest
 from httpx import ASGITransport, AsyncClient

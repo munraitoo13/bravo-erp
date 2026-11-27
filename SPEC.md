@@ -800,6 +800,7 @@ Similarly, `GET /api/v1/catalog` returns `CatalogItemOwnerResponse` (with `cost_
 | `POST /api/v1/auth/demo-reset` | `OWNER`, Public Demo | Restores Demo Tenant inventory, quotes, and work orders to clean initial seed state |
 | `GET /api/v1/auth/me` | `OWNER`, `TECHNICIAN` | Returns current authenticated user and organization metadata |
 | `GET /api/v1/catalog` | `OWNER`, `TECHNICIAN` | Lists tenant catalog items (role-serialized: `cost_price_cents` stripped for `TECHNICIAN`) |
+| `POST /api/v1/catalog/import-starter` | `OWNER` | Idempotently imports starter Intelbras/WD Purple/Condutti/labor catalog with `stock_quantity = 0` and `is_seed_protected = False` |
 | `POST /api/v1/catalog` | `OWNER` | Creates a new catalog item with validated category `specs` JSONB |
 | `PATCH /api/v1/catalog/{id}` | `OWNER` | Updates catalog item price, stock, or specs |
 | `DELETE /api/v1/catalog/{id}` | `OWNER` | Soft-deletes item (**Blocked with `403 DemoProtectionError`** if `is_seed_protected == True`) |

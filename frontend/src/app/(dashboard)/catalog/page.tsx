@@ -3,7 +3,17 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
+import {
+  Download,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { CatalogItemModal } from "@/components/catalog/catalog-item-modal";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,7 +35,11 @@ import {
 import { catalogApi, toastProblemError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { CATEGORY_LABELS_PT_BR, formatCentsToBrl } from "@/lib/formatters";
-import { type CatalogCategory, isCatalogOwnerItem } from "@/types/api";
+import {
+  type CatalogCategory,
+  type CatalogItemOwnerResponse,
+  isCatalogOwnerItem,
+} from "@/types/api";
 
 export default function CatalogPage(): React.JSX.Element {
   const queryClient = useQueryClient();
@@ -34,6 +48,10 @@ export default function CatalogPage(): React.JSX.Element {
 
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [showInactive, setShowInactive] = useState<boolean>(false);
+  const [modalOpen, setModalOpen] = useState<boolean>(false);
+  const [editingItem, setEditingItem] =
+    useState<CatalogItemOwnerResponse | null>(null);
 
   const catalogQuery = useQuery({
     queryKey: ["catalog"],
@@ -71,7 +89,34 @@ export default function CatalogPage(): React.JSX.Element {
     },
   });
 
-  const items = (catalogQuery.data ?? []).filter((item) => {
+  const reactivateCatalogMutation = useMutation({
+    mutationFn: (itemId: string) =>
+      catalogApi.update(itemId, { is_active: true }),
+    onSuccess: async (updated) => {
+      await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      toast.success(`Item reativado: ${updated.sku}`);
+    },
+    onError: (err) => {
+      toastProblemError(err, "Não foi possível reativar o item");
+    },
+  });
+
+  const importStarterMutation = useMutation({
+    mutationFn: () => catalogApi.importStarter(),
+    onSuccess: async (summary) => {
+      await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      toast.success("Catálogo base importado", {
+        description: `${summary.imported_count} item(ns) adicionado(s) com estoque 0 (${summary.skipped_count} já existente(s)).`,
+      });
+    },
+    onError: (err) => {
+      toastProblemError(err, "Erro ao importar catálogo base");
+    },
+  });
+
+  const allItems = catalogQuery.data ?? [];
+  const items = allItems.filter((item) => {
+    const matchesActive = showInactive || item.is_active;
     const matchesCategory =
       selectedCategory === "ALL" || item.category === selectedCategory;
     const term = searchTerm.trim().toLowerCase();
@@ -80,8 +125,18 @@ export default function CatalogPage(): React.JSX.Element {
       item.sku.toLowerCase().includes(term) ||
       item.name_pt_br.toLowerCase().includes(term) ||
       item.brand.toLowerCase().includes(term);
-    return matchesCategory && matchesSearch;
+    return matchesActive && matchesCategory && matchesSearch;
   });
+
+  const openCreateModal = (): void => {
+    setEditingItem(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (item: CatalogItemOwnerResponse): void => {
+    setEditingItem(item);
+    setModalOpen(true);
+  };
 
   return (
     <div className="space-y-8">
@@ -96,9 +151,37 @@ export default function CatalogPage(): React.JSX.Element {
           </p>
         </div>
 
-        <span className="text-xs text-zinc-500 tabular-nums">
-          {items.length} item(ns) exibido(s)
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-xs text-zinc-500 tabular-nums mr-1">
+            {items.length} item(ns) exibido(s)
+          </span>
+          {isOwner && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={importStarterMutation.isPending}
+                onClick={() => importStarterMutation.mutate()}
+                className="h-9 border-white/[0.1] bg-[#111113] text-zinc-200 hover:bg-white/[0.05] hover:text-white gap-1.5 text-xs"
+              >
+                <Download className="size-3.5" />
+                {importStarterMutation.isPending
+                  ? "Importando..."
+                  : "Importar catálogo base"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={openCreateModal}
+                className="h-9 bg-zinc-100 hover:bg-white text-zinc-950 font-medium gap-1.5 text-xs"
+              >
+                <Plus className="size-3.5" />
+                Novo item
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Filter & Table Container */}
@@ -114,25 +197,69 @@ export default function CatalogPage(): React.JSX.Element {
             />
           </div>
 
-          <SimpleSelect
-            value={selectedCategory}
-            onValueChange={setSelectedCategory}
-            className="w-52 h-9 bg-[#09090B]"
-            options={[
-              { value: "ALL", label: "Todas as categorias" },
-              ...(
-                Object.keys(CATEGORY_LABELS_PT_BR) as CatalogCategory[]
-              ).map((cat) => ({
-                value: cat,
-                label: CATEGORY_LABELS_PT_BR[cat],
-              })),
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-xs text-zinc-400 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showInactive}
+                onChange={(e) => setShowInactive(e.target.checked)}
+                className="rounded border-white/20 bg-[#09090B]"
+              />
+              Mostrar inativos
+            </label>
+
+            <SimpleSelect
+              value={selectedCategory}
+              onValueChange={setSelectedCategory}
+              className="w-52 h-9 bg-[#09090B]"
+              options={[
+                { value: "ALL", label: "Todas as categorias" },
+                ...(
+                  Object.keys(CATEGORY_LABELS_PT_BR) as CatalogCategory[]
+                ).map((cat) => ({
+                  value: cat,
+                  label: CATEGORY_LABELS_PT_BR[cat],
+                })),
+              ]}
+            />
+          </div>
         </div>
 
         {catalogQuery.isLoading ? (
           <div className="p-5">
             <Skeleton className="h-64 w-full bg-zinc-800" />
+          </div>
+        ) : allItems.length === 0 && isOwner ? (
+          <div className="p-10 text-center space-y-3">
+            <p className="text-sm font-medium text-zinc-200">
+              Seu catálogo ainda está vazio
+            </p>
+            <p className="text-xs text-zinc-500 max-w-md mx-auto">
+              Cadastre um equipamento manualmente ou importe o catálogo base
+              homologado (Intelbras, WD Purple e acessórios com estoque zerado).
+            </p>
+            <div className="flex items-center justify-center gap-2.5 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={importStarterMutation.isPending}
+                onClick={() => importStarterMutation.mutate()}
+                className="h-9 border-white/[0.1] bg-[#09090B] text-zinc-200 hover:bg-white/[0.05] text-xs gap-1.5"
+              >
+                <Download className="size-3.5" />
+                Importar catálogo base
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={openCreateModal}
+                className="h-9 bg-zinc-100 hover:bg-white text-zinc-950 font-medium text-xs gap-1.5"
+              >
+                <Plus className="size-3.5" />
+                Novo item
+              </Button>
+            </div>
           </div>
         ) : items.length === 0 ? (
           <div className="p-10 text-center text-xs text-zinc-500">
@@ -180,14 +307,23 @@ export default function CatalogPage(): React.JSX.Element {
                 {items.map((item) => (
                   <TableRow
                     key={item.id}
-                    className="border-b border-white/[0.05] hover:bg-white/[0.02]"
+                    className={`border-b border-white/[0.05] hover:bg-white/[0.02] ${
+                      item.is_active ? "" : "opacity-55"
+                    }`}
                   >
                     <TableCell className="font-mono text-xs text-zinc-300 px-5">
                       {item.sku}
                     </TableCell>
                     <TableCell>
-                      <div className="text-xs font-medium text-zinc-100">
-                        {item.name_pt_br}
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium text-zinc-100">
+                          {item.name_pt_br}
+                        </span>
+                        {!item.is_active && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded border border-white/[0.1] text-zinc-400">
+                            Inativo
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] text-zinc-500">
                         {item.brand}
@@ -240,33 +376,57 @@ export default function CatalogPage(): React.JSX.Element {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent
                             align="end"
-                            className="w-48 border border-white/[0.08] bg-[#111113] p-1 text-zinc-200 shadow-none ring-0"
+                            className="w-52 border border-white/[0.08] bg-[#111113] p-1 text-zinc-200 shadow-none ring-0"
                           >
-                            <DropdownMenuItem
-                              disabled={adjustStockMutation.isPending}
-                              onClick={() =>
-                                adjustStockMutation.mutate({
-                                  itemId: item.id,
-                                  nextStock: item.stock_quantity + 5,
-                                })
-                              }
-                              className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
-                            >
-                              <Plus className="size-3.5 text-zinc-400" />
-                              Adicionar 5 un. ao estoque
-                            </DropdownMenuItem>
+                            {isCatalogOwnerItem(item) && (
+                              <DropdownMenuItem
+                                onClick={() => openEditModal(item)}
+                                className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
+                              >
+                                <Pencil className="size-3.5 text-zinc-400" />
+                                Editar item
+                              </DropdownMenuItem>
+                            )}
+                            {item.is_active && (
+                              <DropdownMenuItem
+                                disabled={adjustStockMutation.isPending}
+                                onClick={() =>
+                                  adjustStockMutation.mutate({
+                                    itemId: item.id,
+                                    nextStock: item.stock_quantity + 5,
+                                  })
+                                }
+                                className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
+                              >
+                                <Plus className="size-3.5 text-zinc-400" />
+                                Adicionar 5 un. ao estoque
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuSeparator className="bg-white/[0.06]" />
-                            <DropdownMenuItem
-                              variant="destructive"
-                              disabled={deleteCatalogMutation.isPending}
-                              onClick={() =>
-                                deleteCatalogMutation.mutate(item.id)
-                              }
-                              className="text-xs text-red-400 focus:bg-red-500/10 focus:text-red-300 cursor-pointer"
-                            >
-                              <Trash2 className="size-3.5" />
-                              Desativar item
-                            </DropdownMenuItem>
+                            {item.is_active ? (
+                              <DropdownMenuItem
+                                variant="destructive"
+                                disabled={deleteCatalogMutation.isPending}
+                                onClick={() =>
+                                  deleteCatalogMutation.mutate(item.id)
+                                }
+                                className="text-xs text-red-400 focus:bg-red-500/10 focus:text-red-300 cursor-pointer"
+                              >
+                                <Trash2 className="size-3.5" />
+                                Desativar item
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem
+                                disabled={reactivateCatalogMutation.isPending}
+                                onClick={() =>
+                                  reactivateCatalogMutation.mutate(item.id)
+                                }
+                                className="text-xs text-zinc-200 focus:bg-white/[0.06] focus:text-white cursor-pointer"
+                              >
+                                <RotateCcw className="size-3.5 text-zinc-400" />
+                                Reativar item
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
@@ -278,6 +438,15 @@ export default function CatalogPage(): React.JSX.Element {
           </div>
         )}
       </section>
+
+      {isOwner && (
+        <CatalogItemModal
+          key={editingItem?.id ?? (modalOpen ? "new-open" : "new-closed")}
+          open={modalOpen}
+          onOpenChange={setModalOpen}
+          editingItem={editingItem}
+        />
+      )}
     </div>
   );
 }

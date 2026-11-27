@@ -229,3 +229,13 @@ class CatalogItemOwnerResponse(CatalogItemTechnicianResponse):
     """Full catalog response for OWNER (includes cost_price_cents)."""
 
     cost_price_cents: int
+
+
+class CatalogStarterImportResponse(BaseModel):
+    """Summary returned after idempotently importing the starter CCTV catalog."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    imported_count: int
+    skipped_count: int
+    total_definitions: int
