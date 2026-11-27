@@ -1,9 +1,9 @@
 # `PLAN.md` — Living Execution Roadmap & Task Tracker
 
 > **Current Session Handoff Notes:**
-> - **Active Phase:** Phase 9: Multi-Tenant SaaS Evolution (COMPLETE)
-> - **Completed in Current Turn:** Phase 9 (Tasks 9.1–9.4) completed and verified across all Quality Gates (ruff check/format, mypy --strict, 42/42 pytest Testcontainers tests, tsc, eslint, Next.js 16.4.6 standalone build).
-> - **Next Immediate Action:** All hardening phases (Phases 7, 8, and 9) are complete and ready for review or merge to `main`.
+> - **Active Phase:** Phase 10: Environment Separation (`dev` vs `prod`) & Prod Docker Hardening (COMPLETE)
+> - **Completed in Current Turn:** Phase 10 (Tasks 10.1–10.4) completed and verified across all Quality Gates (ruff, mypy --strict, 43/43 pytest, tsc, eslint, Next.js standalone build, dev & prod Docker Compose configs).
+> - **Next Immediate Action:** Review/validate `dev` and `prod` locally, then proceed to Phase 11 (Full Catalog CRUD & Starter Catalog Import).
 
 ---
 
@@ -325,3 +325,50 @@ docker compose -f docker-compose.dev.yml config
 - [x] **9.4: Integration Tests, Next.js Security Upgrade & Quality Gate**
   - Upgrade `next` and `eslint-config-next` to latest GA (`16.4.6`).
   - Add `tests/integration/test_phase_c_multitenancy.py` and pass full Quality Gate.
+
+---
+
+## Phase 10: Environment Separation (`dev` vs `prod`) & Prod Docker Hardening
+
+### Tasks
+- [x] **10.1: Public System Config Endpoint (`GET /api/v1/system/config`)**
+  - Expose `GET /api/v1/system/config` returning `{ environment, demo_mode_enabled, app_version }` as runtime source of truth.
+- [x] **10.2: Frontend Runtime Demo Gate & Strict Auth Redirect**
+  - Fetch `/system/config` in `AuthProvider` with safe default (`demoModeEnabled = false`).
+  - Hide 100% of demo/test-account UI in `prod` (`login/page.tsx`, `dashboard-shell.tsx`, `public-quote-portal.tsx`) and remove demo auto-login in `DashboardShell` (always redirect unauthenticated users to `/login`).
+- [x] **10.3: Separate `dev` and `prod` Docker Compose & Env Templates**
+  - Add `name: bravo-erp-dev` and auto `migrate-and-seed` to `docker-compose.dev.yml`.
+  - Add `name: bravo-erp-prod`, Redis `requirepass`, pinned non-`-dev` MinIO/MC images, `minio-setup` bucket bootstrap, `COOKIE_SECURE` and parameterized ports to `docker-compose.prod.yml`, plus `.env.prod.example`.
+- [x] **10.4: Tests, Full Quality Gate & Deploy Checklist**
+  - Add integration tests for `GET /api/v1/system/config` in `test_phase_b_security.py` and pass full Quality Gate.
+
+---
+
+## Phase 11: Full Catalog CRUD & Starter Catalog Import
+
+### Tasks
+- [ ] **11.1: Backend Starter Catalog Import (`POST /api/v1/catalog/import-starter`) & Inactive Filter**
+- [ ] **11.2: Frontend Catalog Create/Edit Modal (with Dynamic Category Specs) & Starter Import**
+
+---
+
+## Phase 12: Team, Account Settings & Customers Management
+
+### Tasks
+- [ ] **12.1: Backend Customer Detail/Update (`GET/PATCH /api/v1/customers/{id}`)**
+- [ ] **12.2: Frontend `/customers` and `/settings` (Team Management & Change Password)**
+
+---
+
+## Phase 13: Cursor Pagination in Frontend
+
+### Tasks
+- [ ] **13.1: Read `X-Next-Cursor` / `X-Has-More` in `api-client.ts` & `useInfiniteQuery` in Lists**
+
+---
+
+## Phase 14: Transactional Email (SMTP) & Password Recovery
+
+### Tasks
+- [ ] **14.1: SMTP `EmailSender`, `password_reset_tokens` Migration & Auth Recovery Endpoints**
+- [ ] **14.2: Outbox Email Dispatch (`QuoteSentEvent`, `WarrantyExpiringAlertEvent`) & Frontend Recovery Pages**

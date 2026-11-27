@@ -15,10 +15,12 @@ import {
   DEMO_STATE_STORAGE_KEY,
   authApi,
   setStoredAccessToken,
+  systemApi,
   toastProblemError,
 } from "@/lib/api-client";
 import { ROLE_LABELS_PT_BR } from "@/lib/formatters";
 import type {
+  AppEnvironment,
   LoginRequest,
   OrganizationResponse,
   TenantRegisterRequest,
@@ -34,6 +36,9 @@ interface StoredDemoMetadata {
 interface AuthContextValue {
   readonly user: UserResponse | null;
   readonly organization: OrganizationResponse | null;
+  readonly environment: AppEnvironment | null;
+  readonly demoModeEnabled: boolean;
+  readonly isConfigLoading: boolean;
   readonly isAuthenticated: boolean;
   readonly isLoading: boolean;
   readonly isSwitchingDemo: boolean;
@@ -94,6 +99,9 @@ export function AuthProvider({
   const [user, setUser] = useState<UserResponse | null>(null);
   const [organization, setOrganization] =
     useState<OrganizationResponse | null>(null);
+  const [environment, setEnvironment] = useState<AppEnvironment | null>(null);
+  const [demoModeEnabled, setDemoModeEnabled] = useState<boolean>(false);
+  const [isConfigLoading, setIsConfigLoading] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSwitchingDemo, setIsSwitchingDemo] = useState<boolean>(false);
   const [demoMeta, setDemoMeta] = useState<StoredDemoMetadata>(() =>
@@ -103,6 +111,24 @@ export function AuthProvider({
   useEffect(() => {
     let isMounted = true;
     setStoredAccessToken();
+
+    systemApi
+      .getConfig()
+      .then((cfg) => {
+        if (!isMounted) return;
+        setEnvironment(cfg.environment);
+        setDemoModeEnabled(cfg.demo_mode_enabled);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setEnvironment(null);
+        setDemoModeEnabled(false);
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsConfigLoading(false);
+        }
+      });
 
     authApi
       .me()
@@ -263,6 +289,9 @@ export function AuthProvider({
     () => ({
       user,
       organization,
+      environment,
+      demoModeEnabled,
+      isConfigLoading,
       isAuthenticated: Boolean(user),
       isLoading,
       isSwitchingDemo,
@@ -277,6 +306,9 @@ export function AuthProvider({
     [
       user,
       organization,
+      environment,
+      demoModeEnabled,
+      isConfigLoading,
       isLoading,
       isSwitchingDemo,
       demoMeta.demoPublicQuoteToken,

@@ -1,3 +1,5 @@
+name: bravo-erp-dev
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -70,6 +72,33 @@ services:
       "
     restart: "no"
 
+  migrate-and-seed:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: bravo-erp-dev-seed
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-setup:
+        condition: service_completed_successfully
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-bravo}:${POSTGRES_PASSWORD:-bravo_dev_secret}@postgres:5432/${POSTGRES_DB:-bravo_erp}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_secret}
+      MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-bravo-erp}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-bravo-erp-dev-super-secret-jwt-key-change-in-prod-2026}
+    command: ["/bin/sh", "-c", "uv run alembic upgrade head && uv run python -m src.seed.demo_seeder"]
+    volumes:
+      - ./backend/src:/app/src:rw
+      - ./backend/migrations:/app/migrations:rw
+      - /app/.venv
+    restart: "no"
+
   backend:
     build:
       context: ./backend
@@ -85,8 +114,12 @@ services:
         condition: service_healthy
       minio-setup:
         condition: service_completed_successfully
+      migrate-and-seed:
+        condition: service_completed_successfully
     environment:
       ENVIRONMENT: development
+      ENABLE_DEMO_MODE: "true"
+      ENABLE_API_DOCS: "true"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-bravo}:${POSTGRES_PASSWORD:-bravo_dev_secret}@postgres:5432/${POSTGRES_DB:-bravo_erp}
       REDIS_URL: redis://redis:6379/0
       S3_ENDPOINT_URL: http://minio:9000
@@ -96,7 +129,7 @@ services:
       MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-bravo-erp}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-bravo-erp-dev-super-secret-jwt-key-change-in-prod-2026}
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend/src:/app/src:rw
       - ./backend/tests:/app/tests:rw
@@ -131,8 +164,11 @@ services:
         condition: service_healthy
       minio-setup:
         condition: service_completed_successfully
+      migrate-and-seed:
+        condition: service_completed_successfully
     environment:
       ENVIRONMENT: development
+      ENABLE_DEMO_MODE: "true"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-bravo}:${POSTGRES_PASSWORD:-bravo_dev_secret}@postgres:5432/${POSTGRES_DB:-bravo_erp}
       REDIS_URL: redis://redis:6379/0
       S3_ENDPOINT_URL: http://minio:9000
@@ -199,7 +235,7 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     volumes:
       - ./frontend/src:/app/src:rw
       - ./frontend/public:/app/public:rw

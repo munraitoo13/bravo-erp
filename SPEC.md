@@ -792,6 +792,9 @@ Similarly, `GET /api/v1/catalog` returns `CatalogItemOwnerResponse` (with `cost_
 
 | Method & Path | Allowed Roles | Description |
 | :--- | :--- | :--- |
+| `GET /api/v1/system/config` | Public | Returns runtime environment metadata (`environment`, `demo_mode_enabled`, `app_version`) as single source of truth for frontend gating |
+| `GET /api/v1/health/live` | Public | Liveness probe returning service status and `correlation_id` |
+| `GET /api/v1/health/ready` | Public | Readiness probe verifying PostgreSQL and Redis connectivity |
 | `POST /api/v1/auth/login` | Public | Standard email/password login returning JWT access token + user profile |
 | `POST /api/v1/auth/demo-login` | Public | **1-Click Recruiter Demo Login:** Accepts `{"persona": "OWNER" \| "TECHNICIAN" \| "PUBLIC_CLIENT"}` and returns instant JWT or Demo Public Quote token |
 | `POST /api/v1/auth/demo-reset` | `OWNER`, Public Demo | Restores Demo Tenant inventory, quotes, and work orders to clean initial seed state |
@@ -835,3 +838,7 @@ Similarly, `GET /api/v1/catalog` returns `CatalogItemOwnerResponse` (with `cost_
 - **Demo Protection & Auto-Reset:**
   - Items with `is_seed_protected == True` cannot be deleted (`DELETE /api/v1/catalog/{id}` raises `DemoProtectionError` -> `403 Problem+JSON`).
   - A scheduled Taskiq cron job (`demo_reset_cron.py`) runs every 6 hours (and can be triggered manually via the UI `"Restaurar Dados da Demo"` button) to idempotently reset stock quantities and demo quotes without interrupting active server uptime.
+- **Runtime Environment Contract (`dev` vs `prod`):**
+  - `GET /api/v1/system/config` is the authoritative runtime source for `demo_mode_enabled`.
+  - When `demo_mode_enabled == false` (production default), the frontend MUST hide 100% of demo/test-account UI (`login`, `DashboardShell`, `PublicQuotePortal`) and `/auth/demo-login`, `/auth/demo-reset`, and `reset_demo_tenant_state_task` remain disabled (`404`).
+  - Unauthenticated visits to protected dashboard routes MUST always redirect to `/login` (never auto-login into a demo persona).

@@ -112,6 +112,7 @@ const INPUT_CLASS =
 
 export default function LoginPage(): React.JSX.Element {
   const {
+    demoModeEnabled,
     loginWithCredentials,
     registerTenant,
     loginWithDemoPersona,
@@ -504,44 +505,46 @@ export default function LoginPage(): React.JSX.Element {
         </section>
 
         {/* Quiet Demo Access */}
-        <section className="mt-8 space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-medium text-zinc-500">
-              Acesso de demonstração
-            </span>
-            <button
-              type="button"
-              disabled={isSwitchingDemo}
-              onClick={() => void resetDemoData()}
-              className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors disabled:opacity-50"
-            >
-              <RotateCcw
-                className={`size-3 ${isSwitchingDemo ? "animate-spin" : ""}`}
-              />
-              Restaurar dados
-            </button>
-          </div>
-
-          <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-[#111113]/60 overflow-hidden">
-            {DEMO_OPTIONS.map((option) => (
+        {demoModeEnabled && (
+          <section className="mt-8 space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-medium text-zinc-500">
+                Acesso de demonstração
+              </span>
               <button
-                key={option.persona}
                 type="button"
                 disabled={isSwitchingDemo}
-                onClick={() => void loginWithDemoPersona(option.persona)}
-                className="group w-full flex items-center justify-between px-4 py-3 text-left hover:bg-white/[0.03] transition-colors disabled:opacity-50"
+                onClick={() => void resetDemoData()}
+                className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors disabled:opacity-50"
               >
-                <div>
-                  <div className="text-sm font-medium text-zinc-200 group-hover:text-white transition-colors">
-                    {option.label}
-                  </div>
-                  <div className="text-xs text-zinc-500">{option.hint}</div>
-                </div>
-                <ArrowRight className="size-4 text-zinc-600 group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                <RotateCcw
+                  className={`size-3 ${isSwitchingDemo ? "animate-spin" : ""}`}
+                />
+                Restaurar dados
               </button>
-            ))}
-          </div>
-        </section>
+            </div>
+
+            <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-[#111113]/60 overflow-hidden">
+              {DEMO_OPTIONS.map((option) => (
+                <button
+                  key={option.persona}
+                  type="button"
+                  disabled={isSwitchingDemo}
+                  onClick={() => void loginWithDemoPersona(option.persona)}
+                  className="group w-full flex items-center justify-between px-4 py-3 text-left hover:bg-white/[0.03] transition-colors disabled:opacity-50"
+                >
+                  <div>
+                    <div className="text-sm font-medium text-zinc-200 group-hover:text-white transition-colors">
+                      {option.label}
+                    </div>
+                    <div className="text-xs text-zinc-500">{option.hint}</div>
+                  </div>
+                  <ArrowRight className="size-4 text-zinc-600 group-hover:text-zinc-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

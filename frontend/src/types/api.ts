@@ -4,6 +4,13 @@
  */
 
 export type UserRole = "OWNER" | "TECHNICIAN" | "PUBLIC_CLIENT";
+export type AppEnvironment = "development" | "test" | "production";
+
+export interface SystemConfigResponse {
+  readonly environment: AppEnvironment;
+  readonly demo_mode_enabled: boolean;
+  readonly app_version: string;
+}
 
 export type CatalogCategory =
   | "DVR"

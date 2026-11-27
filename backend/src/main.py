@@ -57,6 +57,16 @@ class ReadinessCheckResponse(BaseModel):
     correlation_id: str
 
 
+class SystemConfigResponse(BaseModel):
+    """Public runtime configuration contract for frontend environment gating."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    environment: Literal["development", "test", "production"]
+    demo_mode_enabled: bool
+    app_version: str
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Attach standard HTTP security headers to every API response."""
 
@@ -121,6 +131,16 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     router = APIRouter(prefix=settings.api_v1_prefix, tags=["system"])
+
+    @router.get("/system/config", response_model=SystemConfigResponse)
+    async def get_system_config() -> SystemConfigResponse:
+        """Return runtime environment flags for frontend demo/prod gating."""
+        current_settings = get_settings()
+        return SystemConfigResponse(
+            environment=current_settings.environment,
+            demo_mode_enabled=current_settings.demo_mode_enabled,
+            app_version=current_settings.app_version,
+        )
 
     @router.get("/health", response_model=HealthCheckResponse)
     @router.get("/health/live", response_model=HealthCheckResponse)

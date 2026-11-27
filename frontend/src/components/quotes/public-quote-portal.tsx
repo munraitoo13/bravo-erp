@@ -65,7 +65,7 @@ export function PublicQuotePortal({
 }): React.JSX.Element {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { loginWithDemoPersona, isSwitchingDemo } = useAuth();
+  const { demoModeEnabled, loginWithDemoPersona, isSwitchingDemo } = useAuth();
   const [clientNotes, setClientNotes] = useState<string>("");
   const [lastProblem, setLastProblem] = useState<ProblemDetails | null>(null);
 
@@ -162,7 +162,7 @@ export function PublicQuotePortal({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {quote.work_order_id && (
+            {demoModeEnabled && quote.work_order_id && (
               <Button
                 size="xs"
                 variant="outline"

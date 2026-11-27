@@ -59,6 +59,33 @@ async def test_demo_endpoints_return_404_when_disabled(
     assert reset_resp.status_code == 404
 
 
+async def test_system_config_reflects_runtime_demo_mode(
+    async_client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify GET /api/v1/system/config exposes runtime demo_mode_enabled and environment."""
+    dev_settings = Settings(environment="development", enable_demo_mode=True)
+    monkeypatch.setattr("src.main.get_settings", lambda: dev_settings)
+
+    dev_resp = await async_client.get("/api/v1/system/config")
+    assert dev_resp.status_code == 200
+    assert dev_resp.json()["environment"] == "development"
+    assert dev_resp.json()["demo_mode_enabled"] is True
+
+    prod_settings = Settings(
+        environment="production",
+        jwt_secret_key="x" * 40,
+        postgres_password="strong_prod_pg_password_2026",
+        minio_root_password="strong_prod_minio_password_2026",
+    )
+    monkeypatch.setattr("src.main.get_settings", lambda: prod_settings)
+
+    prod_resp = await async_client.get("/api/v1/system/config")
+    assert prod_resp.status_code == 200
+    assert prod_resp.json()["environment"] == "production"
+    assert prod_resp.json()["demo_mode_enabled"] is False
+
+
 async def test_cookie_auth_refresh_rotation_reuse_detection_and_logout(
     async_client: AsyncClient,
     session_maker: async_sessionmaker[AsyncSession],

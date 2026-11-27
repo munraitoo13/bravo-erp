@@ -28,6 +28,7 @@ import type {
   QuoteStatus,
   SizingCalculateRequest,
   SizingCalculateResponse,
+  SystemConfigResponse,
   TenantRegisterRequest,
   WorkOrderChecklistUpdateRequest,
   WorkOrderCompleteRequest,
@@ -295,6 +296,11 @@ export async function apiRequest<TResponse>(
 /**
  * Typed Domain API Modules
  */
+export const systemApi = {
+  getConfig: (): Promise<SystemConfigResponse> =>
+    apiRequest<SystemConfigResponse>("/system/config", { skipAuth: true }),
+};
+
 export const authApi = {
   login: (payload: LoginRequest): Promise<AuthTokenResponse> =>
     apiRequest<AuthTokenResponse>("/auth/login", {

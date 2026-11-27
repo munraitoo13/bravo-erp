@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Calculator,
   ChevronDown,
@@ -42,9 +42,11 @@ export function DashboardShell({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     user,
     organization,
+    demoModeEnabled,
     isLoading,
     isSwitchingDemo,
     loginWithDemoPersona,
@@ -54,16 +56,22 @@ export function DashboardShell({
 
   const [mobileOpen, setMobileOpen] = useState<boolean>(false);
   const [demoOpen, setDemoOpen] = useState<boolean>(false);
-  const autoBootTriggered = useRef(false);
 
   useEffect(() => {
-    if (!isLoading && !user && !isSwitchingDemo && !autoBootTriggered.current) {
-      autoBootTriggered.current = true;
-      void loginWithDemoPersona("OWNER", { redirect: false });
+    if (!isLoading && !user) {
+      router.replace("/login");
     }
-  }, [isLoading, user, isSwitchingDemo, loginWithDemoPersona]);
+  }, [isLoading, user, router]);
 
-  const currentRole = user?.role ?? "OWNER";
+  if (isLoading || !user) {
+    return (
+      <div className="min-h-screen bg-[#09090B] text-zinc-400 flex items-center justify-center">
+        <span className="text-xs tracking-wide">Carregando sessão...</span>
+      </div>
+    );
+  }
+
+  const currentRole = user.role;
   const isDemoOrg = Boolean(organization?.is_demo);
 
   const sidebarContent = (
@@ -113,8 +121,8 @@ export function DashboardShell({
         })}
       </nav>
 
-      {/* Quiet Demo Switcher (Demo Org Only) */}
-      {isDemoOrg && (
+      {/* Quiet Demo Switcher (Dev + Demo Org Only) */}
+      {demoModeEnabled && isDemoOrg && (
         <div className="px-3 pb-2">
           <div className="rounded-lg border border-white/[0.07] bg-[#111113]">
             <button
