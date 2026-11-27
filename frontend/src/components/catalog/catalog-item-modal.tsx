@@ -8,6 +8,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -1320,17 +1321,15 @@ export function CatalogItemModal({
             {showAdvancedSpecs && (
               <div className="pt-3 border-t border-white/[0.06] space-y-3">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                    <input
-                      type="checkbox"
+                  <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+                    <Checkbox
                       checked={specs.requires_serial_number}
-                      onChange={(e) =>
+                      onCheckedChange={(checked) =>
                         setSpecs((p) => ({
                           ...p,
-                          requires_serial_number: e.target.checked,
+                          requires_serial_number: checked,
                         }))
                       }
-                      className="rounded border-white/20 bg-[#09090B]"
                     />
                     Exige número de série
                   </label>
@@ -1364,31 +1363,27 @@ export function CatalogItemModal({
 
                   {watchedCategory === "DVR" && (
                     <>
-                      <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                        <input
-                          type="checkbox"
+                      <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+                        <Checkbox
                           checked={specs.is_pure_nvr}
-                          onChange={(e) =>
+                          onCheckedChange={(checked) =>
                             setSpecs((p) => ({
                               ...p,
-                              is_pure_nvr: e.target.checked,
+                              is_pure_nvr: checked,
                             }))
                           }
-                          className="rounded border-white/20 bg-[#09090B]"
                         />
                         NVR IP puro
                       </label>
-                      <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-                        <input
-                          type="checkbox"
+                      <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+                        <Checkbox
                           checked={specs.supports_bnc_to_ip_conversion}
-                          onChange={(e) =>
+                          onCheckedChange={(checked) =>
                             setSpecs((p) => ({
                               ...p,
-                              supports_bnc_to_ip_conversion: e.target.checked,
+                              supports_bnc_to_ip_conversion: checked,
                             }))
                           }
-                          className="rounded border-white/20 bg-[#09090B]"
                         />
                         Converte BNC em IP
                       </label>
@@ -1402,13 +1397,11 @@ export function CatalogItemModal({
                     {(["H.264", "H.265", "H.265+"] as const).map((codec) => (
                       <label
                         key={codec}
-                        className="flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer"
+                        className="flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer select-none"
                       >
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={specs.supported_codecs.includes(codec)}
-                          onChange={() => toggleCodec(codec)}
-                          className="rounded border-white/20 bg-[#09090B]"
+                          onCheckedChange={() => toggleCodec(codec)}
                         />
                         {codec}
                       </label>

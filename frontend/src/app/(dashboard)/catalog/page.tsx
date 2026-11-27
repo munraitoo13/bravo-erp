@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { CatalogItemModal } from "@/components/catalog/catalog-item-modal";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -212,12 +213,10 @@ export default function CatalogPage(): React.JSX.Element {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 text-xs text-zinc-400 cursor-pointer select-none">
-              <input
-                type="checkbox"
+            <label className="inline-flex items-center gap-2 text-xs text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer select-none">
+              <Checkbox
                 checked={showInactive}
-                onChange={(e) => setShowInactive(e.target.checked)}
-                className="rounded border-white/20 bg-[#09090B]"
+                onCheckedChange={setShowInactive}
               />
               Mostrar inativos
             </label>

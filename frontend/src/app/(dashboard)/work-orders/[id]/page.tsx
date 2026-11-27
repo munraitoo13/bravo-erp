@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SimpleSelect } from "@/components/ui/select";
@@ -442,17 +443,15 @@ export default function WorkOrderExecutionPage(): React.JSX.Element {
               className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-[#09090B] p-3.5 cursor-pointer hover:border-white/[0.12] transition-colors"
             >
               <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={step.is_checked}
                   disabled={isCompleted || checklistMutation.isPending}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     checklistMutation.mutate({
                       step_id: step.step_id,
-                      is_checked: e.target.checked,
+                      is_checked: checked,
                     })
                   }
-                  className="size-4 rounded border-white/[0.2] bg-[#111113] accent-zinc-100"
                 />
                 <span
                   className={`text-sm ${
