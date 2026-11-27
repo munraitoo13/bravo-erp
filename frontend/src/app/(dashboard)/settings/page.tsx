@@ -128,13 +128,13 @@ export default function SettingsPage(): React.JSX.Element {
       </div>
 
       <Tabs defaultValue={isOwner ? "team" : "account"} className="space-y-6">
-        <TabsList className="bg-[#111113] border border-white/[0.08] p-1 h-9">
+        <TabsList className="bg-[#111113] border border-white/[0.08]">
           {isOwner && (
-            <TabsTrigger value="team" className="text-xs px-3 h-7">
+            <TabsTrigger value="team" className="text-xs">
               Equipe
             </TabsTrigger>
           )}
-          <TabsTrigger value="account" className="text-xs px-3 h-7">
+          <TabsTrigger value="account" className="text-xs">
             Minha conta
           </TabsTrigger>
         </TabsList>

@@ -268,16 +268,16 @@ export default function NewQuotePage(): React.JSX.Element {
       </div>
 
       <Tabs defaultValue="wizard" className="space-y-6">
-        <TabsList className="bg-[#111113] border border-white/[0.08] p-1">
+        <TabsList className="bg-[#111113] border border-white/[0.08]">
           <TabsTrigger
             value="wizard"
-            className="text-xs text-zinc-400 hover:text-zinc-100 data-active:bg-zinc-800 data-active:text-zinc-50 data-[state=active]:bg-zinc-800 data-[state=active]:text-zinc-50"
+            className="text-xs"
           >
             1. Dimensionamento assistido
           </TabsTrigger>
           <TabsTrigger
             value="manual"
-            className="text-xs text-zinc-400 hover:text-zinc-100 data-active:bg-zinc-800 data-active:text-zinc-50 data-[state=active]:bg-zinc-800 data-[state=active]:text-zinc-50"
+            className="text-xs"
           >
             2. Cliente e itens ({lines.length})
           </TabsTrigger>
